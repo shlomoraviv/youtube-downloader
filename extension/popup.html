@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>מוריד יוטיוב</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="brand">
+      <div class="logo">RD</div>
+      <div>
+        <h1>מוריד יוטיוב</h1>
+        <p>רביב דיגיטל · וידאו או שמע, בקליק אחד</p>
+      </div>
+    </header>
+
+    <form id="form" class="composer">
+      <label class="field">
+        <span>הדבק קישור ליוטיוב</span>
+        <div class="row">
+          <input
+            id="link"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="https://www.youtube.com/watch?v=..."
+            dir="ltr"
+          />
+          <button id="paste" type="button" class="ghost" title="הדבק מהלוח">הדבק</button>
+          <button id="go" type="submit" class="primary">בדוק</button>
+        </div>
+      </label>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+
+    <section id="card" class="card hidden">
+      <div class="thumb">
+        <img id="thumb" alt="" />
+        <span id="quality" class="badge"></span>
+      </div>
+      <h2 id="title"></h2>
+      <p id="meta" class="meta"></p>
+
+      <div class="actions">
+        <button id="video" class="action primary">
+          <span class="action-icon">▶</span>
+          <span>
+            <strong>הורד וידאו</strong>
+            <small id="video-note">MP4 עם קול</small>
+          </span>
+        </button>
+        <button id="audio" class="action">
+          <span class="action-icon">♪</span>
+          <span>
+            <strong>הורד שמע</strong>
+            <small id="audio-note">M4A בלבד</small>
+          </span>
+        </button>
+      </div>
+
+      <div id="progress" class="progress hidden">
+        <div id="bar" class="bar"></div>
+        <span id="progress-text"></span>
+      </div>
+    </section>
+
+    <section id="empty" class="empty">
+      <p>מדביקים קישור, בוחרים וידאו או שמע — הקובץ נשמר למחשב.</p>
+      <p class="dim">ההורדה עוברת דרך שרת בענן, ולכן עובדת גם כשיוטיוב חסום ברשת שלך.</p>
+    </section>
+
+    <footer>
+      <button id="advanced-toggle" type="button" class="link">הגדרות מתקדמות</button>
+      <div id="advanced" class="advanced hidden">
+        <label class="field small">
+          <span>כתובת השרת</span>
+          <input id="server" type="text" dir="ltr" spellcheck="false" />
+        </label>
+        <p class="dim">רק אם השרת הועבר לכתובת אחרת. אין צורך לגעת בזה בדרך כלל.</p>
+      </div>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

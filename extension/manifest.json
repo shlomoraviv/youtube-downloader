@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "מוריד יוטיוב - רביב דיגיטל",
+  "version": "1.0.0",
+  "description": "מוריד סרטוני יוטיוב כווידאו או כשמע, דרך שרת בענן - גם כשהאתר עצמו חסום.",
+  "default_locale": "he",
+  "action": {
+    "default_title": "מוריד יוטיוב",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["downloads", "storage", "clipboardRead"],
+  "host_permissions": ["https://video-dl.master-bot.workers.dev/*"]
+}

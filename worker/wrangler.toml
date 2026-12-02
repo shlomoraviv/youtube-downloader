@@ -1,0 +1,7 @@
+name = "video-dl"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Nothing is stored: every request resolves the video and relays it. The free
+# plan (100k requests/day) is far beyond what a personal downloader needs.
+workers_dev = true
