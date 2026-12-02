@@ -49,7 +49,21 @@ const CLIENTS = [
     },
     ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
   },
+  {
+    name: 'TVHTML5',
+    client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0', hl: 'he', gl: 'IL' },
+    ua: 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version',
+    embed: true,
+  },
+  {
+    name: 'MWEB',
+    client: { clientName: 'MWEB', clientVersion: '2.20240726.01.00', hl: 'he', gl: 'IL' },
+    ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  },
 ];
+
+/** YouTube sometimes leaves the progressive file out of an otherwise fine answer. */
+const PASSES = 3;
 
 /** The biggest progressive file we will cut audio out of in memory. */
 const AUDIO_LIMIT = 48_000_000;
@@ -92,60 +106,64 @@ function videoId(input) {
  */
 async function player(id) {
   const problems = [];
-  for (const client of CLIENTS) {
-    let body = null;
-    try {
-      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'user-agent': client.ua,
-          'x-youtube-client-name': client.client.clientName,
-          'x-youtube-client-version': client.client.clientVersion,
-          'accept-language': 'he-IL,he;q=0.9',
-          origin: 'https://www.youtube.com',
-        },
-        body: JSON.stringify({
-          context: { client: client.client },
-          videoId: id,
-          contentCheckOk: true,
-          racyCheckOk: true,
-          playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } },
-        }),
-      });
-      body = await res.json().catch(() => null);
-    } catch (err) {
-      problems.push(`${client.name}: ${err.message}`);
-      continue;
-    }
-    const status = body?.playabilityStatus?.status;
-    if (status !== 'OK') {
-      problems.push(`${client.name}: ${status ?? 'no json'} ${body?.playabilityStatus?.reason ?? ''}`.trim());
-      continue;
-    }
-    const all = [...(body?.streamingData?.formats ?? []), ...(body?.streamingData?.adaptiveFormats ?? [])];
-    const combined = all
-      .filter((f) => f.url && /^video\/mp4/.test(String(f.mimeType)) && f.audioQuality)
-      .sort((a, b) => Number(b.height ?? 0) - Number(a.height ?? 0));
-    const pick = combined[0];
-    if (!pick) {
-      const shapes = all.map((f) => `${f.itag}:${String(f.mimeType ?? '').split(';')[0]}:${f.audioQuality ? 'a' : '-'}`);
-      problems.push(`${client.name}: no progressive format (${all.length}) ${shapes.slice(0, 12).join(' ')}`);
-      continue;
-    }
-    const details = body?.videoDetails ?? {};
-    return {
-      url: pick.url,
-      itag: pick.itag,
-      quality: pick.qualityLabel ?? '',
-      bytes: Number(pick.contentLength ?? 0),
-      ua: client.ua,
-      title: String(details.title ?? ''),
-      author: String(details.author ?? ''),
-      seconds: Number(details.lengthSeconds ?? 0),
-      thumb: (details.thumbnail?.thumbnails ?? []).at(-1)?.url ?? '',
-      problems,
-    };
+  for (let pass = 0; pass < PASSES; pass += 1) {
+    for (const client of CLIENTS) {
+      let body = null;
+      try {
+        const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'user-agent': client.ua,
+            'x-youtube-client-name': client.client.clientName,
+            'x-youtube-client-version': client.client.clientVersion,
+            'accept-language': 'he-IL,he;q=0.9',
+            origin: 'https://www.youtube.com',
+          },
+          body: JSON.stringify({
+            context: {
+              client: client.client,
+              ...(client.embed ? { thirdParty: { embedUrl: 'https://www.youtube.com/' } } : {}),
+            },
+            videoId: id,
+            contentCheckOk: true,
+            racyCheckOk: true,
+            playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } },
+          }),
+        });
+        body = await res.json().catch(() => null);
+      } catch (err) {
+        problems.push(`${client.name}: ${err.message}`);
+        continue;
+      }
+      const status = body?.playabilityStatus?.status;
+      if (status !== 'OK') {
+        problems.push(`${client.name}: ${status ?? 'no json'} ${body?.playabilityStatus?.reason ?? ''}`.trim());
+        continue;
+      }
+      const all = [...(body?.streamingData?.formats ?? []), ...(body?.streamingData?.adaptiveFormats ?? [])];
+      const combined = all
+        .filter((f) => f.url && /^video\/mp4/.test(String(f.mimeType)) && f.audioQuality)
+        .sort((a, b) => Number(b.height ?? 0) - Number(a.height ?? 0));
+      const pick = combined[0];
+      if (!pick) {
+        problems.push(`${client.name}: no progressive format (${all.length} streams)`);
+        continue;
+      }
+      const details = body?.videoDetails ?? {};
+      return {
+        url: pick.url,
+        itag: pick.itag,
+        quality: pick.qualityLabel ?? '',
+        bytes: Number(pick.contentLength ?? 0),
+        ua: client.ua,
+        title: String(details.title ?? ''),
+        author: String(details.author ?? ''),
+        seconds: Number(details.lengthSeconds ?? 0),
+        thumb: (details.thumbnail?.thumbnails ?? []).at(-1)?.url ?? '',
+        problems,
+      };
+  }
   }
   return { problems };
 }
