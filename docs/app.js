@@ -457,18 +457,10 @@
     button.classList.add("busy");
     status("מכינים את הקובץ… השרת פותח דפדפן בענן, זה לוקח כמה שניות.");
 
-    // הורדה דרך iframe מוסתר: הקובץ נשמר, והדף נשאר במקומו גם אם השרת מחזיר שגיאה.
-    var frame = document.createElement("iframe");
-    var name = "rd-dl-" + Date.now();
-    frame.name = name;
-    frame.hidden = true;
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:absolute;width:0;height:0;border:0;opacity:0";
-    document.body.appendChild(frame);
-
+    // קישור ישיר לקובץ. ה־content-disposition של השרת הופך את הלחיצה להורדה,
+    // והדף נשאר במקומו. הורדה דרך iframe מוסתר נחסמת בחלק מהדפדפנים.
     var anchor = document.createElement("a");
     anchor.href = file.url;
-    anchor.target = name;
     anchor.rel = "noopener";
     anchor.style.display = "none";
     document.body.appendChild(anchor);
@@ -485,8 +477,7 @@
 
     setTimeout(function () {
       anchor.remove();
-      frame.remove();
-    }, 120000);
+    }, 60000);
   }
 
   /* ── זרימה ─────────────────────────────────────────────── */
