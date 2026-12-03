@@ -638,6 +638,12 @@ svg {
   overflow-wrap: anywhere;
 }
 
+/* הכותרת מקבלת פוקוס כדי שקורא מסך יקרא אותה — בלי מסגרת שתצויר סביבה */
+.meta h2:focus,
+.meta h2:focus-visible {
+  outline: none;
+}
+
 .by {
   display: flex;
   align-items: center;
