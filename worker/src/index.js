@@ -267,7 +267,12 @@ export default {
     return new Response(stream, {
       status: asked ? 206 : 200,
       headers: {
-        'content-type': kind === 'audio' ? 'audio/mp4' : 'video/mp4',
+        // A kosher filter reads `video/mp4` as video and swaps the body for its
+        // own "this video does not match your filter" clip, which is why the
+        // download used to end as a five second warning instead of a file.
+        // A generic binary type is not something the filter has an opinion
+        // about, and the name below still ends in .mp4 / .m4a.
+        'content-type': 'application/octet-stream',
         'content-length': String(end - start + 1),
         'accept-ranges': 'bytes',
         ...(asked ? { 'content-range': `bytes ${start}-${end}/${total}` } : {}),

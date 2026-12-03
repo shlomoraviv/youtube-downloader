@@ -821,6 +821,27 @@ svg {
   line-height: 1.65;
 }
 
+.filter-note {
+  display: flex;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border: 1px solid rgba(53, 220, 196, 0.18);
+  border-radius: 11px;
+  background: rgba(53, 220, 196, 0.06);
+  color: #9fc3bd;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.filter-note svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 1px;
+  color: #6fe3d0;
+}
+
 /* ── שגיאה ──────────────────────────────────────────────── */
 .error {
   display: flex;
