@@ -842,6 +842,11 @@ svg {
   color: #6fe3d0;
 }
 
+.filter-note span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* ── שגיאה ──────────────────────────────────────────────── */
 .error {
   display: flex;
