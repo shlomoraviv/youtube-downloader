@@ -29,6 +29,8 @@
  *   GET /                              health line
  *   GET /api/info?v=ID                 title, author, length, and the files
  *   GET /api/file?v=ID&kind=KIND        the bytes, ranges included
+ *   GET /api/thumb?v=ID                the cover picture, so the page never
+ *                                      asks i.ytimg.com (a filter blocks it)
  */
 import { openPlayer, closePlayer, readRange, sizeOf, touch } from './resolve.js';
 
@@ -79,6 +81,42 @@ function fileName(title, author, suffix) {
 
 const suffixOf = (kind) => (kind === 'audio' ? '.m4a' : '.mp4');
 
+/**
+ * The thumbnail is an ordinary public picture, so it needs no browser: the
+ * sizes are asked from largest to smallest and the first real one is relayed.
+ * YouTube answers a missing size with a tiny grey placeholder, hence the floor.
+ */
+const THUMBS = [
+  { name: 'maxresdefault', floor: 5000 },
+  { name: 'sddefault', floor: 5000 },
+  { name: 'hqdefault', floor: 1500 },
+  { name: 'mqdefault', floor: 800 },
+];
+
+async function thumbnail(id) {
+  for (const size of THUMBS) {
+    try {
+      const answer = await fetch(`https://i.ytimg.com/vi/${id}/${size.name}.jpg`, {
+        cf: { cacheEverything: true, cacheTtl: 21600 },
+      });
+      if (!answer.ok) continue;
+      const bytes = await answer.arrayBuffer();
+      if (bytes.byteLength < size.floor) continue;
+      return new Response(bytes, {
+        headers: {
+          'content-type': 'image/jpeg',
+          'content-length': String(bytes.byteLength),
+          'cache-control': 'public, max-age=21600',
+          ...CORS,
+        },
+      });
+    } catch {
+      // a blocked or missing size is simply the next one's turn
+    }
+  }
+  return null;
+}
+
 function rangeOf(header, total) {
   const found = /bytes=(\d*)-(\d*)/.exec(String(header ?? ''));
   if (!found) return null;
@@ -97,9 +135,17 @@ export default {
       return json({
         ok: true,
         what: 'YouTube downloader for the Chrome extension',
-        routes: ['/api/info?v=ID', '/api/file?v=ID&kind=plain|video|audio'],
+        routes: ['/api/info?v=ID', '/api/file?v=ID&kind=plain|video|audio', '/api/thumb?v=ID'],
         browser: Boolean(env.BROWSER),
       });
+    }
+
+    if (url.pathname === '/api/thumb') {
+      const wanted = videoId(url.searchParams.get('v') ?? url.searchParams.get('url') ?? '');
+      if (!wanted) return json({ ok: false, error: 'לא זוהה קישור ליוטיוב' }, 400);
+      const picture = await thumbnail(wanted);
+      if (!picture) return json({ ok: false, error: 'לא נמצאה תמונה לסרטון' }, 404);
+      return picture;
     }
 
     if (url.pathname !== '/api/info' && url.pathname !== '/api/file') {
