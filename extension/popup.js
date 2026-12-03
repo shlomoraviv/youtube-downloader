@@ -2,7 +2,7 @@
 
 const DEFAULT_SERVER = 'https://video-dl.master-bot.workers.dev';
 
-// The popup also opens as a plain page, which makes it easy to show the design
+// The page also opens on its own, which makes it easy to show the design
 // without installing anything: the Chrome-only calls are simply skipped.
 const inChrome = typeof chrome !== 'undefined' && Boolean(chrome.downloads) && Boolean(chrome.storage);
 const store = {
@@ -11,6 +11,11 @@ const store = {
     if (inChrome) await chrome.storage.local.set(value);
   },
 };
+
+// The toolbar button opens this page in a window of its own, so that a click
+// anywhere else on the screen cannot close it while a download is running.
+const inWindow = new URLSearchParams(location.search).get('window') === '1';
+if (inWindow) document.body.classList.add('window');
 
 const el = (id) => document.getElementById(id);
 const statusEl = el('status');
@@ -32,7 +37,8 @@ const setStatus = (text, kind = '') => {
 const human = (bytes) => {
   if (!bytes) return '';
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)}GB`;
 };
 
 const clock = (seconds) => {
@@ -47,7 +53,7 @@ const clock = (seconds) => {
 const videoId = (text) => {
   const raw = String(text || '').trim();
   if (/^[\w-]{11}$/.test(raw)) return raw;
-  const patterns = [/[?&]v=([\w-]{11})/, /youtu\.be\/([\w-]{11})/, /\/shorts\/([\w-]{11})/, /\/embed\/([\w-]{11})/];
+  const patterns = [/[?&]v=([\w-]{11})/, /youtu\.be\/([\w-]{11})/, /\/shorts\/([\w-]{11})/, /\/embed\/([\w-]{11})/, /\/live\/([\w-]{11})/];
   for (const pattern of patterns) {
     const found = raw.match(pattern);
     if (found) return found[1];
@@ -59,7 +65,10 @@ async function api(path) {
   const res = await fetch(`${server}${path}`, { cache: 'no-store' });
   const data = await res.json().catch(() => null);
   if (!data) throw new Error('השרת החזיר תשובה לא צפויה');
-  if (!res.ok || data.ok === false) throw new Error(data.error || 'השרת לא הצליח להביא את הסרטון');
+  if (!res.ok || data.ok === false) {
+    const why = data.detail ? ` - ${data.detail}` : '';
+    throw new Error(`${data.error || 'השרת לא הצליח להביא את הסרטון'}${why}`);
+  }
   return data;
 }
 
@@ -103,47 +112,67 @@ setInterval(async () => {
       progressText.textContent = `${percent}% · ${human(item.bytesReceived)} מתוך ${human(item.totalBytes)}`;
     }
   } catch {
-    /* the popup may be closing */
+    /* the window may be closing */
   }
 }, 400);
 
-async function download(kind) {
+/** Turns each button off when the server has no such file for this video. */
+function armButtons(files = {}) {
+  el('video').disabled = !files.plain && !files.video;
+  el('audio').disabled = !files.audio;
+  el('hd').disabled = !files.video;
+  el('hd').style.display = files.video ? '' : 'none';
+}
+
+async function download(mode) {
   if (!current) return;
   if (!inChrome) {
     setStatus('בתצוגה מקדימה אין הורדה - התקן את התוסף לכך', 'error');
     return;
   }
-  const mode = kind === 'audio' ? 'audio' : 'video';
-  if (mode === 'audio' && current.formats?.audio?.available === false) return;
-  setStatus(mode === 'audio' ? 'מכין את השמע…' : 'מכין את הווידאו…');
-  el('video').disabled = true;
-  el('audio').disabled = true;
+  const file = current.files?.[mode];
+  if (!file) return;
+  const what = mode === 'audio' ? 'השמע' : mode === 'video' ? 'הווידאו באיכות גבוהה' : 'הווידאו';
+  setStatus(`מכין את ${what}…`);
+  armButtons({});
   try {
-    const name = current.formats?.[mode]?.file || `${current.title}.${mode === 'audio' ? 'm4a' : 'mp4'}`;
-    const url = `${server}/api/file?v=${encodeURIComponent(current.id)}&kind=${mode}`;
+    const url = file.url || `${server}/api/file?v=${encodeURIComponent(current.id)}&kind=${mode}`;
+    const suffix = mode === 'audio' ? 'm4a' : 'mp4';
+    const name = file.file || `${current.title}.${suffix}`;
     const id = await chrome.downloads.download({ url, filename: name, saveAs: false });
     showProgress(id);
     setStatus('ההורדה רצה…');
   } catch (err) {
     setStatus(String(err.message || err), 'error');
   } finally {
-    el('video').disabled = false;
-    el('audio').disabled = current.formats?.audio?.available === false;
+    armButtons(current.files);
   }
 }
 
 function render(info) {
   current = info;
+  const files = info.files ?? {};
+  const withSound = files.plain ?? null;
+  const better = files.video ?? null;
+
   el('thumb').src = info.thumb || '';
   el('title').textContent = info.title || 'סרטון';
-  const bits = [info.author, clock(info.seconds), human(info.bytes)].filter(Boolean);
+  const bits = [info.author, clock(info.seconds)].filter(Boolean);
   el('meta').textContent = bits.join(' · ');
-  el('quality').textContent = info.quality || '';
+  // the badge shows the best picture that is on offer, since that is what the
+  // high quality button brings
+  el('quality').textContent = better?.label || withSound?.label || '';
 
-  const audioOk = info.formats?.audio?.available !== false;
-  el('video-note').textContent = `MP4 עם קול${info.bytes ? ` · ${human(info.bytes)}` : ''}`;
-  el('audio-note').textContent = audioOk ? 'M4A בלבד · קל וקטן' : 'ארוך מדי לחילוץ שמע';
-  el('audio').disabled = !audioOk;
+  el('video-note').textContent = withSound
+    ? `${withSound.label} · ${human(withSound.bytes) || 'MP4 עם קול'}`
+    : better
+      ? 'יש רק גרסה בלי קול'
+      : 'אין וידאו לסרטון הזה';
+  el('audio-note').textContent = files.audio ? `M4A · ${human(files.audio.bytes) || 'קל וקטן'}` : 'אין שמע לסרטון הזה';
+  el('hd-note').textContent = better
+    ? `${better.label} · ${human(better.bytes) || 'כבד'} · בלי קול, לאיחוד עם השמע`
+    : '';
+  armButtons(files);
 
   card.classList.remove('hidden');
   empty.classList.add('hidden');
@@ -190,7 +219,11 @@ el('paste').addEventListener('click', async () => {
   }
 });
 
-el('video').addEventListener('click', () => download('video'));
+el('video').addEventListener('click', () => {
+  const key = current?.files?.plain ? 'plain' : 'video';
+  download(key);
+});
+el('hd').addEventListener('click', () => download('video'));
 el('audio').addEventListener('click', () => download('audio'));
 
 el('advanced-toggle').addEventListener('click', () => {

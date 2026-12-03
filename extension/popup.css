@@ -25,6 +25,27 @@ body {
   line-height: 1.45;
 }
 
+/* The panel opened by the toolbar button lives in its own window, so it takes
+   the whole window instead of a fixed popup width and never closes by itself. */
+body.window {
+  width: 100%;
+  min-height: 100vh;
+  padding: 18px 18px 22px;
+  background: radial-gradient(140% 100% at 100% 0%, #1d2733 0%, var(--bg) 60%);
+}
+
+body.window .brand {
+  margin-bottom: 16px;
+}
+
+body.window .empty {
+  min-height: 120px;
+}
+
+body.window footer {
+  margin-top: 18px;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -222,6 +243,15 @@ button:disabled {
 
 .action:hover:not(:disabled) {
   border-color: #3b4756;
+}
+
+/* The high quality stream carries picture only, so it sits below the pair as a
+   second choice and says so. */
+.action.wide {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: center;
+  padding: 10px;
 }
 
 .action.primary {
