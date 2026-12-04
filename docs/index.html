@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>מוריד יוטיוב · רביב דיגיטל</title>
     <meta
       name="description"
@@ -68,6 +68,13 @@
               placeholder="הדביקו כאן קישור ליוטיוב…"
               aria-describedby="hint"
             />
+            <button type="button" class="paste" id="paste" title="הדבקה מהלוח">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="8" y="3" width="8" height="4" rx="1.4" />
+                <path d="M8 5H6.5A1.5 1.5 0 005 6.5v13A1.5 1.5 0 006.5 21h11a1.5 1.5 0 001.5-1.5v-13A1.5 1.5 0 0017.5 5H16" />
+              </svg>
+              <span class="sr-only">הדבק מהלוח</span>
+            </button>
             <button type="button" class="clear" id="clear" hidden aria-label="ניקוי השדה">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M7 7l10 10M17 7L7 17" />
@@ -86,27 +93,33 @@
       </section>
 
       <section class="wrap stage" id="stage" aria-live="polite" aria-busy="false">
-        <!-- skeleton -->
+        <!-- שלד טעינה -->
         <article class="card skeleton" id="skeleton" hidden>
-          <div class="sk-top">
-            <div class="sk-thumb"></div>
-            <div class="sk-lines">
-              <span class="sk-line w-80"></span>
-              <span class="sk-line w-55"></span>
-              <span class="sk-line w-35"></span>
-            </div>
+          <div class="sk-video"></div>
+          <div class="sk-lines">
+            <span class="sk-line w-90"></span>
+            <span class="sk-line w-55"></span>
+          </div>
+          <div class="sk-chips">
+            <span class="sk-chip"></span>
+            <span class="sk-chip"></span>
+            <span class="sk-chip"></span>
           </div>
           <div class="sk-buttons">
             <span class="sk-btn"></span>
             <span class="sk-btn"></span>
-            <span class="sk-btn"></span>
           </div>
-          <p class="sk-note" id="skNote">פותחים דפדפן בענן ומבקשים מיוטיוב את הסרטון…</p>
+          <ol class="steps" id="steps" aria-hidden="true">
+            <li class="step done" data-step="1"><span class="dot"></span>קוראים את הקישור</li>
+            <li class="step active" data-step="2"><span class="dot"></span>פותחים דפדפן בענן ומבקשים מיוטיוב את הסרטון</li>
+            <li class="step" data-step="3"><span class="dot"></span>מכינים את הקבצים</li>
+          </ol>
+          <p class="sk-note" id="skNote">זה לוקח בדרך כלל חמש עד עשר שניות.</p>
         </article>
 
-        <!-- result -->
+        <!-- תוצאה -->
         <article class="card result" id="result" hidden>
-          <div class="result-top">
+          <div class="video">
             <div class="thumb-wrap" id="thumbWrap">
               <img id="thumb" alt="" decoding="async" />
               <span class="duration" id="duration"></span>
@@ -120,7 +133,7 @@
                 </svg>
                 <span id="author"></span>
               </p>
-              <p class="meta-line" id="metaLine"></p>
+              <ul class="chips" id="metaChips"></ul>
               <p class="from-cache" id="fromCache" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path d="M12 7v5l3 2" />
@@ -129,6 +142,14 @@
                 מוצג מהזיכרון המקומי — ההורדה עצמה ניגשת לשרת מחדש.
               </p>
             </div>
+          </div>
+
+          <div class="quality" id="quality" hidden>
+            <div class="quality-head">
+              <span class="quality-label">איכות הווידאו</span>
+              <span class="quality-note">קובץ קטן יורד מהר יותר</span>
+            </div>
+            <div class="quality-list" id="qualityList" role="radiogroup" aria-label="איכות הווידאו"></div>
           </div>
 
           <div class="downloads" id="downloads">
@@ -144,6 +165,9 @@
                 <span class="dl-name">וידאו עם קול</span>
                 <span class="dl-sub" data-sub="plain"></span>
               </span>
+              <span class="dl-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M14 6l-6 6 6 6" /></svg>
+              </span>
             </button>
 
             <button type="button" class="dl" data-kind="video">
@@ -157,6 +181,9 @@
                 <span class="dl-name">וידאו באיכות גבוהה</span>
                 <span class="dl-sub" data-sub="video"></span>
               </span>
+              <span class="dl-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M14 6l-6 6 6 6" /></svg>
+              </span>
             </button>
 
             <button type="button" class="dl" data-kind="audio">
@@ -168,11 +195,24 @@
                 </svg>
               </span>
               <span class="dl-text">
-                <span class="dl-name">שמע M4A</span>
+                <span class="dl-name">שמע בלבד</span>
                 <span class="dl-sub" data-sub="audio"></span>
+              </span>
+              <span class="dl-arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M14 6l-6 6 6 6" /></svg>
               </span>
             </button>
           </div>
+
+          <p class="split-note" id="splitNote" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 8v5" /><path d="M12 16.5v.5" /><circle cx="12" cy="12" r="9" />
+            </svg>
+            <span>
+              לסרטון הזה יוטיוב לא מוסרת קובץ אחד עם קול. הורידו את הווידאו ואת השמע,
+              ואז חברו ביניהם — או בחרו "וידאו עם קול" אם הוא זמין.
+            </span>
+          </p>
 
           <p class="status" id="status" role="status"></p>
 
@@ -197,7 +237,7 @@
           </p>
         </article>
 
-        <!-- error -->
+        <!-- שגיאה -->
         <article class="card error" id="error" hidden>
           <span class="error-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" focusable="false">
@@ -242,12 +282,11 @@
         <div class="perk">
           <span class="perk-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M4 7h16v10H4z" />
-              <path d="M8 11h.01M12 11h.01M16 11h.01" />
+              <path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z" />
             </svg>
           </span>
-          <h3>בלי התקנות</h3>
-          <p>לא צריך תוכנה, תוסף או חשבון. הכול קורה בדפדפן ובענן.</p>
+          <h3>מהיר, בלי המתנה מיותרת</h3>
+          <p>ההורדה מתחברת לדפדפן שכבר פתוח בענן, כך שהקובץ מתחיל לרדת בשנייה.</p>
         </div>
         <div class="perk">
           <span class="perk-icon" aria-hidden="true">
@@ -264,9 +303,7 @@
     <footer>
       <div class="wrap foot-inner">
         <span class="foot-brand"><span class="mark small" aria-hidden="true">RD</span> רביב דיגיטל</span>
-        <p>
-          מורידים תוכן שאתם רשאים להוריד. האחריות על השימוש החוקי בתוכן היא על המשתמש.
-        </p>
+        <p>מורידים תוכן שאתם רשאים להוריד. האחריות על השימוש החוקי בתוכן היא על המשתמש.</p>
       </div>
     </footer>
 

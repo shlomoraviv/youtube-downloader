@@ -15,24 +15,30 @@
  * the player, and the bytes are read back from that same page in ranges and
  * streamed out of this Worker.
  *
+ * Speed is the browser's round trip, not the network: every chunk is a call
+ * into the page and comes back as text, so chunks used to be read one after
+ * another and a download crawled. Several chunks are now in flight at once and
+ * leave in order, which hides those round trips.
+ *
  * Browser Run gives ten minutes a day on the free plan. One resolution takes
  * about four seconds, so roughly a hundred and fifty fit; a download spends
- * browser time for as long as it runs, about four seconds for a sixteen
- * megabyte video.
+ * browser time for as long as it runs, and parallel reads cut that in four.
  *
  * One resolution returns three files:
- *   plain  360p, picture and sound in one file, ready to save
+ *   plain  360p or 720p, picture and sound in one file, ready to save
  *   video  picture only, up to 1080p, to be joined with `audio`
- *   audio  the sound only, a plain M4A with no length limit
+ *   audio  the sound only, an M4A (or WebM) with no length limit
+ * plus `options`, the other sizes to choose from, since a 4K file is vast.
  *
  * Routes:
  *   GET /                              health line
  *   GET /api/info?v=ID                 title, author, length, and the files
  *   GET /api/file?v=ID&kind=KIND        the bytes, ranges included
+ *                                      optional &itag=N to pick an option
  *   GET /api/thumb?v=ID                the cover picture, so the page never
  *                                      asks i.ytimg.com (a filter blocks it)
  */
-import { openPlayer, closePlayer, readRange, sizeOf, touch } from './resolve.js';
+import { openPlayer, closePlayer, readRange, release, sizeOf, touch } from './resolve.js';
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -40,8 +46,12 @@ const CORS = {
   'access-control-expose-headers': 'content-length, content-range, content-disposition',
 };
 
-/** Four megabytes a read: enough to be quick, small enough to hold. */
-const CHUNK = 4_000_000;
+/**
+ * Two megabytes a read, four lanes: about eight megabytes in flight. Enough to
+ * keep the pipe full without holding a whole video in memory.
+ */
+const CHUNK = 2_000_000;
+const LANES = 4;
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value, null, 1), {
@@ -79,7 +89,25 @@ function fileName(title, author, suffix) {
   return `${name.slice(0, 110)}${suffix}`;
 }
 
-const suffixOf = (kind) => (kind === 'audio' ? '.m4a' : '.mp4');
+/** WebM only turns up when YouTube offered no MP4 for that file. */
+function suffixOf(file) {
+  if (file?.container === 'webm') return '.webm';
+  return file?.kind === 'audio' ? '.m4a' : '.mp4';
+}
+
+function describe(file, id, origin, session) {
+  return {
+    kind: file.kind,
+    itag: file.itag,
+    label: file.label,
+    height: file.height,
+    width: file.width,
+    container: file.container,
+    bytes: file.bytes,
+    url: `${origin}/api/file?v=${id}&kind=${file.kind}&itag=${file.itag}${session ? `&s=${session}` : ''}`,
+    file: fileName(file.title, file.author, suffixOf(file)),
+  };
+}
 
 /**
  * The thumbnail is an ordinary public picture, so it needs no browser: the
@@ -137,6 +165,8 @@ export default {
         what: 'YouTube downloader for the Chrome extension',
         routes: ['/api/info?v=ID', '/api/file?v=ID&kind=plain|video|audio', '/api/thumb?v=ID'],
         browser: Boolean(env.BROWSER),
+        lanes: LANES,
+        chunk: CHUNK,
       });
     }
 
@@ -148,14 +178,18 @@ export default {
       return picture;
     }
 
-    if (url.pathname !== '/api/info' && url.pathname !== '/api/file') {
+    if (/^\/api\/(info|file|formats)$/.test(url.pathname) === false) {
       return json({ ok: false, error: 'not found' }, 404);
     }
 
     const id = videoId(url.searchParams.get('v') ?? url.searchParams.get('url') ?? '');
     if (!id) return json({ ok: false, error: 'לא זוהה קישור ליוטיוב' }, 400);
 
-    const handle = await openPlayer(env, id);
+    const handle = await openPlayer(env, id, {
+      both: true,
+      session: url.searchParams.get('s') ?? '',
+    });
+    handle.id = id;
     if (handle.status !== 'OK') {
       return json(
         {
@@ -171,7 +205,23 @@ export default {
       );
     }
 
+    if (url.pathname === '/api/formats') {
+      // What each client actually offered — the answer to "why is a button
+      // missing" without guessing at YouTube's mood.
+      await closePlayer(handle);
+      return json({
+        ok: true,
+        id,
+        files: Object.keys(handle.files),
+        timing: handle.timing ?? {},
+        debug: handle.debug ?? [],
+      });
+    }
+
     if (url.pathname === '/api/info') {
+      // The browser that resolved the video stays alive, so the download can
+      // join it instead of waiting out the new-browser limit.
+      const session = String(handle.session ?? '');
       try {
         const sizes = {};
         for (const [kind, file] of Object.entries(handle.files)) {
@@ -179,20 +229,29 @@ export default {
         }
         const title = String(handle.title ?? '');
         const author = String(handle.author ?? '');
+        const fileOf = (kind, file, bytes) => {
+          const made = describe({ ...file, kind, title, author }, id, url.origin, session);
+          // Handing the measured size over as part of the link saves the
+          // download a round trip into the browser just to ask how big it is.
+          return { ...made, bytes, url: bytes > 1024 ? `${made.url}&bytes=${bytes}` : made.url };
+        };
+
         const files = {};
         for (const [kind, file] of Object.entries(handle.files)) {
-          const bytes = sizes[kind] ?? 0;
           files[kind] = {
-            kind,
-            label: file.label,
-            height: file.height,
-            width: file.width,
-            bytes,
+            ...fileOf(kind, file, sizes[kind] ?? 0),
             seconds: Number(handle.seconds ?? 0),
-            url: `${url.origin}/api/file?v=${id}&kind=${kind}`,
-            file: fileName(title, author, suffixOf(kind)),
           };
         }
+
+        // The other sizes, so nobody is forced into a two hundred megabyte
+        // file when a smaller one looks exactly as good on a phone.
+        const options = Object.entries(handle.options ?? {}).map(([kind, list]) => [
+          kind,
+          list.map((file) => fileOf(kind, file, file.bytes > 1024 ? file.bytes : 0)),
+        ]);
+        const choices = Object.fromEntries(options);
+
         return json({
           ok: true,
           id,
@@ -201,26 +260,37 @@ export default {
           seconds: Number(handle.seconds ?? 0),
           thumb: String(handle.thumb ?? ''),
           files,
+          options: choices,
+          session,
         });
       } finally {
-        await closePlayer(handle);
+        // nothing to close on success: the session is handed to the client
+        if (!session) await closePlayer(handle);
       }
     }
 
-    // The file itself: read in ranges from the page that resolved it, and
+    // The file itself, read in ranges from the page that resolved it, and
     // streamed out as one download, so Chrome shows real progress.
-    const kind = ['plain', 'video', 'audio'].includes(url.searchParams.get('kind'))
-      ? url.searchParams.get('kind')
-      : 'plain';
-    const file = handle.files[kind];
+    const kindParam = url.searchParams.get('kind');
+    const kind = ['plain', 'video', 'audio'].includes(kindParam) ? kindParam : 'plain';
+    const itag = Number(url.searchParams.get('itag') ?? 0);
+    const listed = Object.values(handle.options ?? {}).flat();
+    // An option that this resolution did not offer falls back to the default
+    // of the same kind, so a stale link still downloads something.
+    const wanted = itag ? listed.find((file) => file.itag === itag && file.kind === kind) : null;
+    const file = wanted ?? handle.files[kind];
     if (!file) {
       await closePlayer(handle);
       return json({ ok: false, error: 'לקובץ הזה אין גרסה כזו' }, 404);
     }
 
     let total = 0;
+    const hint = Number(url.searchParams.get('bytes') ?? 0);
     try {
-      total = await sizeOf(handle.page, file);
+      // The page already measured the file, so its number is trusted and the
+      // extra round trip into the browser is skipped.
+      total = hint > 1024 || file.bytes > 1024 ? Math.max(hint, file.bytes) : await sizeOf(handle.page, file);
+      if (!total) total = await sizeOf(handle.page, file);
     } catch {
       total = file.bytes;
     }
@@ -232,34 +302,147 @@ export default {
     const asked = rangeOf(request.headers.get('range'), total);
     const start = asked?.start ?? 0;
     const end = asked?.end ?? total - 1;
-    const name = fileName(handle.title, handle.author, suffixOf(kind));
-    let at = start;
+    const name = fileName(handle.title, handle.author, suffixOf(file));
+
+    // Every client hands out its own address for the same file, and some
+    // addresses only serve the first megabytes. All of them are kept, and a
+    // refused read moves on to the next one.
+    const urls = [];
+    for (const raw of (file.urls?.length ? file.urls : [file.url])) {
+      if (!raw) continue;
+      urls.push(raw);
+      // Some addresses are minted as a "keepalive" prefetch, which only ever
+      // serves its first megabyte. The same address without that hint is worth
+      // a try before the file is given up on.
+      try {
+        const clean = new URL(raw);
+        if (clean.searchParams.has('keepalive')) {
+          clean.searchParams.delete('keepalive');
+          urls.push(clean.toString());
+        }
+      } catch {
+        // an address this Worker cannot parse is simply not used twice
+      }
+    }
+    let address = 0;
+
+    const joinAll = (parts) => {
+      if (parts.length === 1) return parts[0];
+      const size = parts.reduce((sum, part) => sum + part.length, 0);
+      const bytes = new Uint8Array(size);
+      let at = 0;
+      for (const part of parts) {
+        bytes.set(part, at);
+        at += part.length;
+      }
+      return bytes;
+    };
+
+    // A single ranged read is capped by YouTube, so a chunk is filled by asking
+    // again from where the last answer stopped.
+    const readChunk = async (from, to) => {
+      const parts = [];
+      let at = from;
+      let rounds = 0;
+      let lastError = null;
+      while (at <= to) {
+        let served = false;
+        for (let turn = 0; turn < urls.length && !served; turn += 1) {
+          const index = (address + turn) % urls.length;
+          try {
+            const bytes = await readRange(handle.page, urls[index], at, to);
+            if (!bytes.length) throw new Error('תשובה ריקה מיוטיוב');
+            parts.push(bytes);
+            at += bytes.length;
+            address = index;
+            served = true;
+          } catch (err) {
+            lastError = err;
+          }
+        }
+        if (!served) throw lastError ?? new Error('לא הצלחתי לקרוא את הקובץ');
+        rounds += 1;
+        if (rounds > 1024) throw new Error('הקריאה לא התקדמה');
+      }
+      return joinAll(parts);
+    };
+
+    // The first chunk is read before any header is sent: a file that cannot be
+    // read should say so, not arrive as an empty download.
+    const firstStop = Math.min(end, start + CHUNK - 1);
+    let head = null;
+    let headError = null;
+    try {
+      head = await readChunk(start, firstStop);
+    } catch (err) {
+      headError = err;
+    }
+    if (!head) {
+      await closePlayer(handle);
+      return json(
+        {
+          ok: false,
+          error: 'יוטיוב חסמה את הקריאה של הקובץ הזה',
+          detail: String(headError?.message ?? headError ?? ''),
+        },
+        502,
+      );
+    }
+
+    let cursor = firstStop + 1;
     let closed = false;
     const finish = async () => {
       if (closed) return;
       closed = true;
-      await closePlayer(handle);
+      release(handle);
     };
 
+    // Every chunk is a round trip into the browser. Filling the lanes before
+    // waiting means the slow part — the trip — happens while data is already
+    // leaving, instead of one chunk at a time.
+    const lanes = [];
+    const fill = () => {
+      while (lanes.length < LANES && cursor <= end) {
+        const from = cursor;
+        const to = Math.min(end, cursor + CHUNK - 1);
+        cursor = to + 1;
+        lanes.push(
+          readChunk(from, to).then(
+            (bytes) => ({ bytes }),
+            (error) => ({ error }),
+          ),
+        );
+      }
+    };
+    fill();
+
+    let sentHead = false;
     const stream = new ReadableStream({
       async pull(controller) {
-        if (at > end) {
+        if (!sentHead) {
+          sentHead = true;
+          controller.enqueue(head);
+          return;
+        }
+        const lane = lanes.shift();
+        if (!lane) {
           controller.close();
           await finish();
           return;
         }
-        const stop = Math.min(end, at + CHUNK - 1);
-        try {
-          touch(handle);
-          const bytes = await readRange(handle.page, file.url, at, stop);
-          at = stop + 1;
-          controller.enqueue(bytes);
-        } catch (err) {
-          controller.error(err);
+        fill();
+        touch(handle);
+        const result = await lane;
+        if (result.error) {
+          console.error('chunk failed', { id, kind, itag, error: String(result.error?.message ?? result.error) });
+          controller.error(result.error);
           await finish();
+          return;
         }
+        controller.enqueue(result.bytes);
       },
       async cancel() {
+        for (const lane of lanes) lane.catch(() => {});
         await finish();
       },
     });

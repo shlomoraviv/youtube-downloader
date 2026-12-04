@@ -22,19 +22,25 @@
 
   var form = $("form");
   var input = $("url");
+  var pasteBtn = $("paste");
   var clearBtn = $("clear");
   var submit = $("submit");
   var stage = $("stage");
   var skeleton = $("skeleton");
   var skNote = $("skNote");
+  var steps = $("steps");
   var result = $("result");
   var thumb = $("thumb");
   var thumbWrap = $("thumbWrap");
   var durationEl = $("duration");
   var titleEl = $("title");
   var authorEl = $("author");
-  var metaLine = $("metaLine");
+  var metaChips = $("metaChips");
   var fromCache = $("fromCache");
+  var quality = $("quality");
+  var qualityList = $("qualityList");
+  var downloads = $("downloads");
+  var splitNote = $("splitNote");
   var statusEl = $("status");
   var errorCard = $("error");
   var errorTitle = $("errorTitle");
@@ -43,15 +49,15 @@
   var errorDetail = $("errorDetail");
   var retryBtn = $("retry");
   var errorClose = $("errorClose");
-  var downloads = $("downloads");
   var historyBox = $("history");
   var historyList = $("historyList");
   var historyClear = $("historyClear");
 
   var current = null;
+  var chosenVideo = null;
   var lastQuery = "";
   var pending = null;
-  var stageTimers = [];
+  var stepTimers = [];
 
   /* ── עזרים ─────────────────────────────────────────────── */
 
@@ -91,21 +97,26 @@
     return n > 0 ? n + " B" : "";
   }
 
-  function quality(file) {
-    var label = String(file && file.label ? file.label : "");
-    if (file && file.height) return file.height + "p";
+  function qualityOf(file) {
+    if (!file) return "";
+    if (file.height) return file.height + "p";
+    var label = String(file.label || "");
     var audio = label.match(/AUDIO_QUALITY_(LOW|MEDIUM|HIGH)/i);
     if (audio) {
       var names = { LOW: "איכות נמוכה", MEDIUM: "איכות בינונית", HIGH: "איכות גבוהה" };
-      return "M4A · " + names[audio[1].toUpperCase()];
+      return names[audio[1].toUpperCase()] || "שמע";
     }
-    return label || "—";
+    return file.container === "webm" ? "WebM" : label || "שמע";
   }
 
-  function sleep(ms) {
-    return new Promise(function (done) {
-      setTimeout(done, ms);
-    });
+  function extOf(file) {
+    if (!file) return "";
+    if (file.container === "webm") return "WebM";
+    return file.kind === "audio" ? "M4A" : "MP4";
+  }
+
+  function join(list) {
+    return list.filter(Boolean).join(" · ");
   }
 
   function status(text) {
@@ -145,20 +156,36 @@
     );
   }
 
-  /* ── קריאה לשרת ────────────────────────────────────────── */
-
-  function stageNote(text, after) {
-    stageTimers.push(
-      setTimeout(function () {
-        skNote.textContent = text;
-      }, after),
-    );
+  function failureText(note) {
+    if (/429|rate limit|quota|limit reached/i.test(note)) {
+      return {
+        title: "מכסת הדפדפן היומית בענן נגמרה",
+        text: "השירות החינמי של Cloudflare מאפשר עשר דקות דפדפן ביום, והן נוצלו. נסו שוב מחר — או בעוד כמה דקות.",
+      };
+    }
+    return {
+      title: "יוטיוב לא מסרה את הסרטון",
+      text: "השרת פתח נגן בענן ולא קיבל את הקובץ. זה קורה כשהסרטון דורש אימות, כשהוא מוגבל לצפייה, או כשהוא נמחק.",
+    };
   }
 
+  /* ── קריאה לשרת ────────────────────────────────────────── */
+
   function clearStages() {
-    stageTimers.forEach(clearTimeout);
-    stageTimers = [];
-    skNote.textContent = "פותחים דפדפן בענן ומבקשים מיוטיוב את הסרטון…";
+    stepTimers.forEach(clearTimeout);
+    stepTimers = [];
+    skNote.textContent = "זה לוקח בדרך כלל חמש עד עשר שניות.";
+    [].forEach.call(steps.querySelectorAll(".step"), function (step, index) {
+      step.classList.toggle("done", index === 0);
+      step.classList.toggle("active", index === 1);
+    });
+  }
+
+  function stageAt(which) {
+    [].forEach.call(steps.querySelectorAll(".step"), function (step, index) {
+      step.classList.toggle("done", index < which);
+      step.classList.toggle("active", index === which);
+    });
   }
 
   function readCache(id) {
@@ -193,26 +220,18 @@
     }
   }
 
-  async function ask(url) {
+  function ask(url, options) {
     var controller = new AbortController();
     pending = controller;
     var timer = setTimeout(function () {
       controller.abort();
     }, TIMEOUT);
-    try {
-      var answer = await fetch(API + url, {
-        signal: controller.signal,
-        cache: "no-store",
-        mode: "cors",
-      });
-      var body = await answer.json().catch(function () {
-        return null;
-      });
-      return { ok: answer.ok, status: answer.status, body: body };
-    } finally {
+    var settings = { signal: controller.signal, cache: "no-store", mode: "cors" };
+    if (options && options.headers) settings.headers = options.headers;
+    return fetch(API + url, settings).finally(function () {
       clearTimeout(timer);
       if (pending === controller) pending = null;
-    }
+    });
   }
 
   async function fetchInfo(id) {
@@ -232,34 +251,18 @@
       return null;
     }
 
-    var body = answer.body;
+    var body = await answer.json().catch(function () {
+      return null;
+    });
     if (!body || typeof body !== "object") {
-      showError(
-        "תשובה לא צפויה מהשרת",
-        "השרת החזיר משהו שאינו JSON. נסו שוב.",
-        "HTTP " + answer.status,
-      );
+      showError("תשובה לא צפויה מהשרת", "השרת החזיר משהו שאינו JSON. נסו שוב.", "HTTP " + answer.status);
       return null;
     }
 
     if (!answer.ok || !body.ok) {
       var note = [body.error, body.detail].filter(Boolean).join(" · ");
-      if (/429|rate limit|time limit|quota|limit reached/i.test(note)) {
-        showError(
-          "מכסת הדפדפן היומית בענן נגמרה",
-          "השירות החינמי של Cloudflare מאפשר עשר דקות דפדפן ביום, והן נוצלו. הסרטון הזה ימתין למחר — או שווה לנסות שוב בעוד כמה דקות.",
-          note,
-        );
-        return null;
-      }
-      var browserProblem = /browser|דפדפן/i.test(note);
-      showError(
-        browserProblem ? "יוטיוב לא מסרה את הסרטון" : body.error || "לא הצלחתי להביא את הסרטון",
-        browserProblem
-          ? "השרת ניסה לפתוח את הנגן בענן ולא קיבל את הקובץ. זה קורה כשהסרטון דורש אימות, כשהוא מוגבל לצפייה, או כשהדפדפן בענן תפוס."
-          : "אפשר לנסות שוב, או לבדוק שהסרטון פתוח לצפייה ולא מוגבל.",
-        note,
-      );
+      var said = failureText(note);
+      showError(said.title, said.text, note);
       return null;
     }
 
@@ -277,7 +280,7 @@
 
   /* ── תוצאה ─────────────────────────────────────────────── */
 
-  function paintThumb(id, title) {
+  function paintThumb(id) {
     var fallback = thumbWrap.querySelector(".thumb-fallback");
     if (fallback) fallback.remove();
     thumb.hidden = false;
@@ -294,36 +297,100 @@
       box.innerHTML =
         '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 15l4.5-4.5 4 4 3-3L21 16"/><circle cx="8.5" cy="9" r="1.2"/></svg>';
       thumbWrap.appendChild(box);
-      if (title) thumb.alt = "";
     };
     thumb.src = API + "/api/thumb?v=" + encodeURIComponent(id);
   }
 
+  function chip(text) {
+    var item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }
+
+  function paintMetaChips(data) {
+    metaChips.textContent = "";
+    if (data.seconds) metaChips.appendChild(chip("אורך " + clock(data.seconds)));
+    var best = data.files.video || data.files.plain;
+    if (best && best.height) metaChips.appendChild(chip("עד " + best.height + "p"));
+    var count = Object.keys(data.files).length;
+    metaChips.appendChild(chip(count + " קבצים"));
+  }
+
+  /** The sizes and labels of every picture-only quality, best first. */
+  function videoOptions(data) {
+    var list = (data.options && data.options.video) || [];
+    if (!list.length && data.files.video) list = [data.files.video];
+    return list.map(function (file) {
+      var twin =
+        data.files.video && file.itag === data.files.video.itag ? data.files.video.bytes : file.bytes;
+      return {
+        itag: file.itag,
+        url: file.url,
+        label: file.height ? file.height + "p" : file.label || "",
+        height: file.height,
+        bytes: Number(twin) || 0,
+      };
+    });
+  }
+
+  function paintQuality(data) {
+    var list = videoOptions(data);
+    qualityList.textContent = "";
+    if (list.length < 2) {
+      quality.hidden = true;
+      chosenVideo = list[0] || null;
+      return;
+    }
+    quality.hidden = false;
+    var wanted = chosenVideo && list.some(function (item) {
+      return item.itag === chosenVideo.itag;
+    });
+    if (!wanted) chosenVideo = list[0];
+
+    list.forEach(function (option) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "qchip";
+      button.setAttribute("role", "radio");
+      button.setAttribute("aria-checked", option.itag === chosenVideo.itag ? "true" : "false");
+      button.dataset.itag = String(option.itag);
+
+      var label = document.createElement("b");
+      label.textContent = option.label || String(option.itag);
+      var size = document.createElement("small");
+      size.textContent = bytes(option.bytes);
+      button.append(label, size);
+
+      button.addEventListener("click", function () {
+        chosenVideo = option;
+        [].forEach.call(qualityList.children, function (node) {
+          node.setAttribute("aria-checked", node === button ? "true" : "false");
+        });
+        paintDownloads(current);
+      });
+
+      qualityList.appendChild(button);
+    });
+  }
+
   function paintDownloads(data) {
     var plain = data.files.plain;
-    var video = data.files.video;
     var audio = data.files.audio;
-    var sameAsPlain =
-      video && plain && Number(video.bytes) === Number(plain.bytes) && video.height === plain.height;
+    var video = chosenVideo || data.files.video;
 
     var plan = {
-      plain: !plain
-        ? { off: "אין לסרטון הזה גרסה עם קול" }
-        : { sub: "עם קול · " + quality(plain) + (bytes(plain.bytes) ? " · " + bytes(plain.bytes) : "") },
-      video: !video
-        ? { off: "לא נמצאה גרסת וידאו נפרדת" }
-        : sameAsPlain
-          ? { off: "הגרסה הזו זהה לקובץ עם הקול — בחרו למעלה" }
-          : {
-              sub:
-                "בלי קול · " +
-                quality(video) +
-                (bytes(video.bytes) ? " · " + bytes(video.bytes) : "") +
-                " · מחברים עם קובץ השמע",
-            },
-      audio: !audio
-        ? { off: "לא נמצאה גרסת שמע" }
-        : { sub: quality(audio) + (bytes(audio.bytes) ? " · " + bytes(audio.bytes) : "") + " · קול בלבד" },
+      plain: plain
+        ? {
+            on: true,
+            sub: join(["עם קול", qualityOf(plain), bytes(plain.bytes), extOf(plain)]),
+          }
+        : { on: false, sub: "יוטיוב לא מוסרת לסרטון הזה קובץ אחד עם קול" },
+      video: video
+        ? { on: true, sub: join(["בלי קול", qualityOf(video), bytes(video.bytes), extOf(video)]) }
+        : { on: false, sub: "לא נמצאה גרסת וידאו נפרדת" },
+      audio: audio
+        ? { on: true, sub: join(["קול בלבד", qualityOf(audio), bytes(audio.bytes), extOf(audio)]) }
+        : { on: false, sub: "לא נמצאה גרסת שמע" },
     };
 
     ["plain", "video", "audio"].forEach(function (kind) {
@@ -331,31 +398,35 @@
       var sub = downloads.querySelector('[data-sub="' + kind + '"]');
       var choice = plan[kind];
       button.classList.remove("busy");
-      if (choice.off) {
+      if (!choice.on) {
         button.disabled = true;
-        button.title = choice.off;
         button.setAttribute("aria-disabled", "true");
-        sub.textContent = choice.off;
+        sub.textContent = choice.sub;
       } else {
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        button.title = "הורדה: " + (data.files[kind].file || "");
         sub.textContent = choice.sub;
       }
     });
+
+    splitNote.hidden = Boolean(plain);
+    downloads.querySelector('[data-kind="plain"]').classList.toggle("primary", Boolean(plain));
+    downloads
+      .querySelector('[data-kind="video"]')
+      .classList.toggle("primary", !plain && Boolean(video));
   }
 
   function renderResult(data, cached) {
     current = data;
+    chosenVideo = null;
     titleEl.textContent = data.title || "סרטון מיוטיוב";
     authorEl.textContent = data.author || "יוצר לא ידוע";
     durationEl.textContent = clock(data.seconds);
     durationEl.hidden = !data.seconds;
-    var count = Object.keys(data.files || {}).length;
-    metaLine.textContent =
-      (data.seconds ? "אורך " + clock(data.seconds) + " · " : "") + count + " גרסאות זמינות";
     fromCache.hidden = !cached;
-    paintThumb(data.id, data.title);
+    paintThumb(data.id);
+    paintMetaChips(data);
+    paintQuality(data);
     paintDownloads(data);
     status("");
     show("result");
@@ -397,7 +468,7 @@
       title: data.title || "סרטון מיוטיוב",
       author: data.author || "",
       seconds: Number(data.seconds) || 0,
-      quality: quality(best),
+      quality: qualityOf(best),
       at: Date.now(),
     });
     saveHistory(list.slice(0, HISTORY_MAX));
@@ -423,10 +494,14 @@
       button.className = "hist-item";
       button.title = "בדוק שוב את " + item.title;
 
-      var icon = document.createElement("span");
-      icon.className = "hist-play";
-      icon.setAttribute("aria-hidden", "true");
-      icon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>';
+      var box = document.createElement("span");
+      box.className = "hist-thumb";
+      var picture = document.createElement("img");
+      picture.alt = "";
+      picture.loading = "lazy";
+      picture.decoding = "async";
+      picture.src = API + "/api/thumb?v=" + encodeURIComponent(item.id);
+      box.appendChild(picture);
 
       var body = document.createElement("span");
       body.className = "hist-body";
@@ -435,9 +510,19 @@
       title.textContent = item.title;
       var meta = document.createElement("span");
       meta.className = "hist-meta";
-      meta.textContent = [item.quality, when(item.at)].filter(Boolean).join(" · ");
+      meta.textContent = join([
+        item.quality,
+        item.seconds ? clock(item.seconds) : "",
+        when(item.at),
+      ]);
       body.append(title, meta);
-      button.append(icon, body);
+
+      var go = document.createElement("span");
+      go.className = "hist-go";
+      go.setAttribute("aria-hidden", "true");
+      go.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg>';
+
+      button.append(box, body, go);
       button.addEventListener("click", function () {
         input.value = "https://www.youtube.com/watch?v=" + item.id;
         syncClear();
@@ -450,34 +535,88 @@
 
   /* ── הורדה ─────────────────────────────────────────────── */
 
-  function startDownload(kind, button) {
-    var file = current && current.files ? current.files[kind] : null;
+  /**
+   * A download is a link with an attachment header, but the server may refuse
+   * the file — YouTube sometimes hands out an address that stops after the
+   * first megabyte. Asking for one byte first means the failure shows up in
+   * the page instead of opening a JSON error in a new tab.
+   */
+  async function startDownload(kind, button) {
+    var file = null;
+    if (current) {
+      if (kind === "video") file = chosenVideo || current.files.video;
+      else file = current.files[kind];
+    }
     if (!file || !file.url) return;
 
     button.classList.add("busy");
-    status("מכינים את הקובץ… השרת פותח דפדפן בענן, זה לוקח כמה שניות.");
+    status("מכינים את הקובץ… זה לוקח שנייה או שתיים.");
+    var controller = new AbortController();
+    var timer = setTimeout(function () {
+      controller.abort();
+    }, TIMEOUT);
 
-    // קישור ישיר לקובץ. ה־content-disposition של השרת הופך את הלחיצה להורדה,
-    // והדף נשאר במקומו. הורדה דרך iframe מוסתר נחסמת בחלק מהדפדפנים.
-    var anchor = document.createElement("a");
-    anchor.href = file.url;
-    anchor.rel = "noopener";
-    anchor.style.display = "none";
-    document.body.appendChild(anchor);
-    anchor.click();
+    try {
+      var check = await fetch(file.url, {
+        headers: { Range: "bytes=0-0" },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
 
-    setTimeout(function () {
-      status("ההורדה בדרך אליכם. אם לא התחילה תוך כמה שניות — נסו שוב.");
+      if (!check.ok) {
+        var body = await check.json().catch(function () {
+          return null;
+        });
+        button.classList.remove("busy");
+        status("");
+        var note = body ? [body.error, body.detail].filter(Boolean).join(" · ") : "HTTP " + check.status;
+        showError(
+          "יוטיוב חסמה את הקובץ הזה",
+          "השרת ניסה לקרוא את הקובץ והקריאה נחסמה. נסו שוב, או בחרו איכות אחרת —" +
+            " לרוב הגרסה עם הקול או השמע בלבד עוברות.",
+          note,
+        );
+        return;
+      }
+
+      if (check.body) {
+        check.body.cancel().catch(function () {
+          /* אין מה לעשות עם גוף הבקשה */
+        });
+      }
+
+      // קישור ישיר לקובץ. ה־content-disposition של השרת הופך את הלחיצה להורדה,
+      // והדף נשאר במקומו. הורדה דרך iframe מוסתר נחסמת בחלק מהדפדפנים.
+      var anchor = document.createElement("a");
+      anchor.href = file.url;
+      anchor.rel = "noopener";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      setTimeout(function () {
+        anchor.remove();
+      }, 60000);
+
+      status("ההורדה בדרך אליכם.");
+      setTimeout(function () {
+        button.classList.remove("busy");
+        status("");
+      }, 3500);
+    } catch (err) {
+      clearTimeout(timer);
       button.classList.remove("busy");
-    }, 2200);
-
-    setTimeout(function () {
       status("");
-    }, 9000);
-
-    setTimeout(function () {
-      anchor.remove();
-    }, 60000);
+      if (err && err.name === "AbortError") {
+        showError(
+          "השרת לא הספיק לענות",
+          "פתיחת הדפדפן בענן התארכה. נסו שוב בעוד רגע.",
+          "הבקשה בוטלה אחרי 100 שניות.",
+        );
+      } else {
+        networkError();
+      }
+    }
   }
 
   /* ── זרימה ─────────────────────────────────────────────── */
@@ -510,8 +649,18 @@
     show("loading");
     skeleton.scrollIntoView({ behavior: "smooth", block: "nearest" });
     clearStages();
-    stageNote("עוד רגע — יוטיוב מאטה פתיחת דפדפן חדש. זה עדיין בעבודה.", 9000);
-    stageNote("כמעט שם. אפשר להמתין, או לנסות שוב בעוד חצי דקה.", 24000);
+    stepTimers.push(
+      setTimeout(function () {
+        stageAt(1);
+        skNote.textContent = "עוד רגע — יוטיוב מאטה פתיחת דפדפן חדש.";
+      }, 9000),
+    );
+    stepTimers.push(
+      setTimeout(function () {
+        stageAt(2);
+        skNote.textContent = "כמעט שם. אפשר להמתין, או לנסות שוב בעוד חצי דקה.";
+      }, 24000),
+    );
 
     var data = await fetchInfo(id);
     clearStages();
@@ -546,6 +695,28 @@
 
   input.addEventListener("paste", function () {
     setTimeout(syncClear, 0);
+  });
+
+  input.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    input.value = "";
+    syncClear();
+  });
+
+  pasteBtn.addEventListener("click", async function () {
+    try {
+      var text = await navigator.clipboard.readText();
+      if (text && text.trim()) {
+        input.value = text.trim();
+        syncClear();
+        run(input.value);
+        return;
+      }
+    } catch (err) {
+      /* הדפדפן לא מאפשר קריאה מהלוח — פשוט נשאיר את השדה */
+    }
+    input.focus();
+    status("");
   });
 
   clearBtn.addEventListener("click", function () {
