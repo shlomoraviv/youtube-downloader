@@ -436,12 +436,15 @@ const alive = async (handle) => {
 };
 
 async function launch(env) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  // The wait between new browsers is twenty seconds; a daily limit never ends
+  // by waiting. Two retries cover the first and the second is not a minute of
+  // the viewer's time spent on a refusal.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await puppeteer.launch(env.BROWSER, { keep_alive: KEEP_MS });
     } catch (err) {
       const message = String(err.message ?? err);
-      if (!/429|rate limit|time limit/i.test(message) || attempt === 7) throw err;
+      if (!/429|rate limit|time limit/i.test(message) || attempt === 2) throw err;
       await pause(3000);
     }
   }
