@@ -144,7 +144,12 @@
     var note = String(detail || "").trim();
     errorDetailWrap.hidden = !note;
     errorDetail.textContent = note;
-    show("error");
+    // The last result stays on screen: a failed download should not also take
+    // away the other buttons, which are often the way out.
+    skeleton.hidden = true;
+    errorCard.hidden = false;
+    result.hidden = !current;
+    stage.setAttribute("aria-busy", "false");
     errorCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -732,7 +737,7 @@
 
   errorClose.addEventListener("click", function () {
     errorCard.hidden = true;
-    if (current) show("result");
+    if (current) result.hidden = false;
   });
 
   downloads.addEventListener("click", function (event) {
