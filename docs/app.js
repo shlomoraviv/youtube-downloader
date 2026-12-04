@@ -41,6 +41,7 @@
   var qualityList = $("qualityList");
   var downloads = $("downloads");
   var splitNote = $("splitNote");
+  var splitNoteText = $("splitNoteText");
   var statusEl = $("status");
   var errorCard = $("error");
   var errorTitle = $("errorTitle");
@@ -113,6 +114,24 @@
     if (!file) return "";
     if (file.container === "webm") return "WebM";
     return file.kind === "audio" ? "M4A" : "MP4";
+  }
+
+  /**
+   * H.264 and AAC open in every player. AV1, VP9 and Opus do not — and the
+   * players that do open them tend to show a made up length and stumble when
+   * the bar is dragged. The name is spelled out only when it is not the safe
+   * kind, so a normal download stays quiet.
+   */
+  function codecName(file) {
+    var codec = String((file && file.codec) || "");
+    if (codec === "av01") return "AV1";
+    if (codec === "vp9" || codec === "vp8") return "VP9";
+    if (codec === "opus") return "Opus";
+    return "";
+  }
+
+  function playsEverywhere(file) {
+    return !codecName(file);
   }
 
   function join(list) {
@@ -333,6 +352,7 @@
         url: file.url,
         label: file.height ? file.height + "p" : file.label || "",
         height: file.height,
+        codec: file.codec || "",
         bytes: Number(twin) || 0,
       };
     });
@@ -363,7 +383,10 @@
       var label = document.createElement("b");
       label.textContent = option.label || String(option.itag);
       var size = document.createElement("small");
-      size.textContent = bytes(option.bytes);
+      size.textContent = join([bytes(option.bytes), codecName(option)]);
+      if (!playsEverywhere(option)) {
+        button.title = "קובץ " + codecName(option) + " — נגנים מסוימים לא יפתחו אותו";
+      }
       button.append(label, size);
 
       button.addEventListener("click", function () {
@@ -391,10 +414,22 @@
           }
         : { on: false, sub: "יוטיוב לא מוסרת לסרטון הזה קובץ אחד עם קול" },
       video: video
-        ? { on: true, sub: join(["בלי קול", qualityOf(video), bytes(video.bytes), extOf(video)]) }
+        ? {
+            on: true,
+            sub: join([
+              "בלי קול",
+              qualityOf(video),
+              bytes(video.bytes),
+              extOf(video),
+              codecName(video),
+            ]),
+          }
         : { on: false, sub: "לא נמצאה גרסת וידאו נפרדת" },
       audio: audio
-        ? { on: true, sub: join(["קול בלבד", qualityOf(audio), bytes(audio.bytes), extOf(audio)]) }
+        ? {
+            on: true,
+            sub: join(["קול בלבד", qualityOf(audio), bytes(audio.bytes), extOf(audio), codecName(audio)]),
+          }
         : { on: false, sub: "לא נמצאה גרסת שמע" },
     };
 
@@ -414,7 +449,26 @@
       }
     });
 
-    splitNote.hidden = Boolean(plain);
+    // The note is also where an unsupported format is admitted, instead of
+    // handing over a file that only some players will open.
+    var notes = [];
+    if (!plain) {
+      notes.push(
+        "לסרטון הזה יוטיוב לא מוסרת קובץ אחד עם קול — הורידו את הווידאו ואת השמע, ואז חברו ביניהם.",
+      );
+    }
+    var rough = [video, plain].filter(function (file) {
+      return file && !playsEverywhere(file);
+    })[0];
+    if (rough) {
+      notes.push(
+        "הקובץ הזה הוא " +
+          codecName(rough) +
+          ", ולא כל נגן יפתח אותו. אם הוא לא נפתח אצלכם — בחרו איכות אחרת מהרשימה.",
+      );
+    }
+    splitNote.hidden = !notes.length;
+    splitNoteText.textContent = notes.join(" ");
     downloads.querySelector('[data-kind="plain"]').classList.toggle("primary", Boolean(plain));
     downloads
       .querySelector('[data-kind="video"]')

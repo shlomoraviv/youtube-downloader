@@ -19,6 +19,22 @@ import puppeteer from '@cloudflare/puppeteer';
 export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 
+/**
+ * YouTube decides what to hand over partly by the User-Agent it sees, and a
+ * player call that says ANDROID while the page reports desktop Chrome is
+ * answered without the one file that carries picture and sound together. Those
+ * files simply went missing, which is why a video sometimes arrived with no
+ * sound. Each client is now asked under a User-Agent that matches it.
+ */
+const UA_ANDROID =
+  'com.google.android.youtube/20.10.38 (Linux; U; Android 14; he_IL) gzip';
+const UA_IOS =
+  'com.google.ios.youtube/20.10.1 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+const UA_VR =
+  'com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+
+const CLIENT_UA = { android: UA_ANDROID, ios: UA_IOS, android_vr: UA_VR, web: UA };
+
 /** How long a resolved browser stays around for the download that follows. */
 const KEEP_MS = 120000;
 
@@ -36,7 +52,10 @@ const HIGH_MAX = 1080;
  * in between. Their lists are merged, so a file one client forgot is still
  * there when another one had it.
  */
-function playerCall(page, id, client) {
+async function playerCall(page, id, client) {
+  // The claim and the User-Agent must agree, or YouTube leaves the muxed file
+  // out of its answer.
+  await page.setUserAgent(CLIENT_UA[client] ?? UA).catch(() => {});
   return page.evaluate(
     async (videoId, which) => {
       const visitor = window.ytcfg?.get?.('VISITOR_DATA') ?? '';
@@ -181,6 +200,16 @@ function playerCall(page, id, client) {
           label: String(format.qualityLabel ?? format.audioQuality ?? ''),
           container: /webm/.test(mime) ? 'webm' : /mp4/.test(mime) ? 'mp4' : 'bin',
           muxed: video && (Boolean(format.muxedHint) || Boolean(format.audioQuality)),
+          codec: (function () {
+            const detail = String(format.mimeType ?? '').split(';')[1] ?? '';
+            if (/avc1/i.test(detail)) return 'avc1';
+            if (/av01|av1/i.test(detail)) return 'av01';
+            if (/vp0?9/i.test(detail)) return 'vp9';
+            if (/vp0?8/i.test(detail)) return 'vp8';
+            if (/mp4a/i.test(detail)) return 'mp4a';
+            if (/opus/i.test(detail)) return 'opus';
+            return '';
+          })(),
           bytes: Number(format.contentLength ?? 0),
           width: Number(format.width ?? 0),
           height: Number(format.height ?? 0),
@@ -230,31 +259,43 @@ function mergeFormats(answers) {
   return [...merged.values()];
 }
 
-const byHeight = (a, b) => b.height - a.height || b.bitrate - a.bitrate;
+/**
+ * H.264 in MP4 first, then anything else: an AV1 or VP9 file is a fragmented
+ * stream that plenty of players cannot open at all, and the ones that can show
+ * a made up length and jump to a broken place when the bar is dragged. That is
+ * exactly "it plays but the time is wrong and seeking crashes".
+ */
+const fitRank = (f) => (f.container === 'mp4' ? 0 : 2) + (f.codec === 'avc1' ? 0 : 1);
+const keepHeight = (f, at, all) => at === 0 || f.height !== all[at - 1].height;
 
 /** The three named files, plus every quality a viewer may want to pick. */
 function pick(formats) {
   const playable = formats.filter((format) => format.url && format.kind !== 'other');
 
-  const muxedMp4 = playable.filter(
-    (f) => f.muxed && f.container === 'mp4' && f.height && f.height <= PLAIN_MAX,
-  );
+  // Picture and sound in one file: the progressive list, best codec per height.
   const muxedAny = playable.filter((f) => f.muxed && f.height && f.height <= PLAIN_MAX);
-  const plainList = (muxedMp4.length ? muxedMp4 : muxedAny).sort(byHeight);
+  // Playability outranks size: a 720p VP9 file that no player will seek is
+  // worse than a 360p H.264 one, and the list still offers the other.
+  const plainList = muxedAny
+    .slice()
+    .sort((a, b) => fitRank(a) - fitRank(b) || b.height - a.height || b.bitrate - a.bitrate)
+    .filter(keepHeight);
 
   // High quality picture: no sound, so the same file cannot be both.
   const videoOnly = playable.filter(
     (f) => !f.muxed && f.kind === 'video' && f.height && f.height <= HIGH_MAX,
   );
-  const videoMp4 = videoOnly.filter((f) => f.container === 'mp4');
-  const videoList = (videoMp4.length ? videoMp4 : videoOnly)
-    .sort((a, b) => a.height - b.height || b.bitrate - a.bitrate)
-    .filter((f, at, all) => at === 0 || f.height !== all[at - 1].height)
-    .reverse();
+  const videoList = videoOnly
+    .slice()
+    .sort((a, b) => fitRank(a) - fitRank(b) || b.height - a.height || a.bitrate - b.bitrate)
+    .filter(keepHeight);
 
+  // Sound only: AAC carries the sound in every player, Opus does not.
   const audioPool = playable.filter((f) => f.kind === 'audio');
-  const audioMp4 = audioPool.filter((f) => f.container === 'mp4');
-  const audioList = (audioMp4.length ? audioMp4 : audioPool).sort((a, b) => b.bitrate - a.bitrate);
+  const audioList = audioPool
+    .slice()
+    .sort((a, b) => (b.codec === 'mp4a' ? 1 : 0) - (a.codec === 'mp4a' ? 1 : 0) || b.bitrate - a.bitrate)
+    .filter((f, at, all) => all.findIndex((g) => g.itag === f.itag) === at);
 
   // A silent picture must never be handed out as "video with sound", so when
   // YouTube offers no muxed file the page says so and offers the two parts.
@@ -267,7 +308,7 @@ function pick(formats) {
     options: {
       plain: plainList,
       video: videoList,
-      audio: audioList.slice(0, 1),
+      audio: audioList.slice(0, 2),
     },
   };
 }
@@ -306,9 +347,16 @@ async function resolveIn(page, id, opts = {}) {
   if (answer.status !== 'OK') return { status: answer.status, reason: answer.reason };
 
   let chosen = pick(mergeFormats(answers));
+  // A download only needs the one file it asked for, so the other clients are
+  // only asked when that file is missing — every extra ask is a second spent
+  // waiting for a download that could already be running.
+  const wanted = ['plain', 'video', 'audio'].includes(opts.kind) ? opts.kind : '';
   const missing = () => !chosen.files.plain || !chosen.files.video || !chosen.files.audio;
+  const satisfied = () => (wanted ? Boolean(chosen.files[wanted]) : !missing());
   for (const client of opts.both ? ['ios', 'android_vr', 'web'] : ['ios', 'android_vr']) {
-    if (!opts.both && !missing()) break;
+    // Nothing missing means nothing to fix by asking again, whether the whole
+    // list or a single file was wanted.
+    if (satisfied()) break;
     const extra = await playerCall(page, id, client).catch((err) => ({
       status: `${client} failed`,
       reason: String(err.message ?? err),
@@ -320,7 +368,7 @@ async function resolveIn(page, id, opts = {}) {
     }
   }
 
-  if (!chosen.files.plain || !chosen.files.audio) {
+  if (wanted ? !chosen.files[wanted] : !chosen.files.plain || !chosen.files.audio) {
     // A second identical ask often comes back with the progressive file the
     // first one forgot, and it costs a third of a second instead of a retry.
     const again = await playerCall(page, id, 'android').catch(() => null);
@@ -438,6 +486,9 @@ export async function openPlayer(env, id, opts = {}) {
       const answer = await resolveIn(page, id, opts);
       timing.askMs = Date.now() - ready;
       if (answer.status === 'OK') {
+        // The bytes are read under the plain browser identity, the one that
+        // already worked, whatever the player call claimed to be.
+        await page.setUserAgent(UA).catch(() => {});
         const out = { ...answer, timing: { ...timing, totalMs: Date.now() - clockFrom } };
         kept.set(id, { at: Date.now(), answer: out, handle: { browser, page } });
         arm(browser, id);
@@ -468,6 +519,7 @@ export async function openPlayer(env, id, opts = {}) {
       await browser.close().catch(() => {});
       return { status: answer.status, reason: answer.reason };
     }
+    await page.setUserAgent(UA).catch(() => {});
 
     const out = { ...answer, timing: { ...timing, totalMs: Date.now() - clockFrom } };
     kept.set(id, { at: Date.now(), answer: out, handle: { browser, page } });
@@ -495,24 +547,33 @@ export function readRange(page, url, start, end) {
     .evaluate(
       async (address, from, to) => {
         const res = await fetch(address, { headers: { range: `bytes=${from}-${to}` } });
-        if (!res.ok && res.status !== 206) return `!${res.status}`;
+        if (!res.ok && res.status !== 206) return { error: `YouTube השיב ${res.status}` };
         const bytes = new Uint8Array(await res.arrayBuffer());
         let binary = '';
         for (let at = 0; at < bytes.length; at += 0x8000) {
           binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
         }
-        return btoa(binary);
+        const seen = /bytes\s+(\d+)-(\d+)\/(\d+)/.exec(res.headers.get('content-range') ?? '');
+        // The answer says where it really begins. Asking for 5000000 and
+        // getting the window that starts at 4194304 is a real answer from these
+        // addresses, and placing it at 5000000 is what made files that play and
+        // then refuse to seek.
+        return {
+          data: btoa(binary),
+          start: seen ? Number(seen[1]) : 0,
+          total: seen ? Number(seen[3]) : 0,
+        };
       },
       url,
       start,
       end,
     )
-    .then((text) => {
-      if (text.startsWith('!')) throw new Error(`YouTube השיב ${text.slice(1)}`);
-      const binary = atob(text);
+    .then((answer) => {
+      if (answer?.error) throw new Error(answer.error);
+      const binary = atob(answer.data ?? '');
       const bytes = new Uint8Array(binary.length);
       for (let at = 0; at < binary.length; at += 1) bytes[at] = binary.charCodeAt(at);
-      return bytes;
+      return { bytes, start: Number(answer.start ?? 0), total: Number(answer.total ?? 0) };
     });
 }
 
@@ -522,6 +583,43 @@ export function readRange(page, url, start, end) {
  * without a `content-range` header, so the size is read from the header of an
  * unscaled read instead, cancelled as soon as the headers arrive.
  */
+/**
+ * The sizes of several files in one trip into the browser. Each one is a
+ * separate request, so waiting for them one after another is three waits where
+ * one would do.
+ */
+export async function sizesOf(page, files) {
+  const asked = Object.entries(files).filter(([, file]) => file?.url && !(file.bytes > 1024));
+  if (!asked.length) return {};
+  const answer = await page
+    .evaluate(async (entries) => {
+      const out = {};
+      await Promise.all(
+        entries.map(async ([kind, address]) => {
+          try {
+            const ranged = await fetch(address, { headers: { range: 'bytes=0-0' } });
+            const seen = /bytes\s+\d+-\d+\/(\d+)/.exec(ranged.headers.get('content-range') ?? '');
+            await ranged.body?.cancel?.().catch?.(() => {});
+            if (seen) {
+              out[kind] = Number(seen[1]);
+              return;
+            }
+            const whole = await fetch(address);
+            out[kind] = Number(whole.headers.get('content-length') ?? 0);
+            await whole.body?.cancel?.().catch?.(() => {});
+          } catch {
+            out[kind] = 0;
+          }
+        }),
+      );
+      return out;
+    },
+    asked.map(([kind, file]) => [kind, file.url]),
+  )
+    .catch(() => ({}));
+  return answer ?? {};
+}
+
 export async function sizeOf(page, file) {
   if (file.bytes > 1024) return file.bytes;
   try {

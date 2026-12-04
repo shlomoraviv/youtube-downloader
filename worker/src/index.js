@@ -38,7 +38,8 @@
  *   GET /api/thumb?v=ID                the cover picture, so the page never
  *                                      asks i.ytimg.com (a filter blocks it)
  */
-import { openPlayer, closePlayer, readRange, release, sizeOf, touch } from './resolve.js';
+import { openPlayer, closePlayer, readRange, release, sizeOf, sizesOf, touch } from './resolve.js';
+import { createReader } from './bytes.js';
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -47,11 +48,13 @@ const CORS = {
 };
 
 /**
- * Two megabytes a read, four lanes: about eight megabytes in flight. Enough to
- * keep the pipe full without holding a whole video in memory.
+ * YouTube hands out at most about a megabyte per ranged read, so a chunk is one
+ * read: asking for more only adds a second trip inside the same lane. Several
+ * lanes then leave together, which is what keeps the pipe full while the
+ * browser is still answering.
  */
-const CHUNK = 2_000_000;
-const LANES = 4;
+const CHUNK = 1_000_000;
+const LANES = 8;
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value, null, 1), {
@@ -103,6 +106,7 @@ function describe(file, id, origin, session) {
     height: file.height,
     width: file.width,
     container: file.container,
+    codec: file.codec ?? '',
     bytes: file.bytes,
     url: `${origin}/api/file?v=${id}&kind=${file.kind}&itag=${file.itag}${session ? `&s=${session}` : ''}`,
     file: fileName(file.title, file.author, suffixOf(file)),
@@ -185,8 +189,17 @@ export default {
     const id = videoId(url.searchParams.get('v') ?? url.searchParams.get('url') ?? '');
     if (!id) return json({ ok: false, error: 'לא זוהה קישור ליוטיוב' }, 400);
 
+    const wantsFile = url.pathname === '/api/file';
+    const kindParam = url.searchParams.get('kind');
+    const kind = ['plain', 'video', 'audio'].includes(kindParam) ? kindParam : 'plain';
+    const itag = Number(url.searchParams.get('itag') ?? 0);
+
     const handle = await openPlayer(env, id, {
-      both: true,
+      // A download needs one file; asking for the whole list before it starts
+      // is a second or two of waiting for nothing.
+      both: !wantsFile,
+      kind: wantsFile ? kind : '',
+      itag,
       session: url.searchParams.get('s') ?? '',
     });
     handle.id = id;
@@ -223,10 +236,15 @@ export default {
       // join it instead of waiting out the new-browser limit.
       const session = String(handle.session ?? '');
       try {
+        // The player often leaves the size out of the muxed file, so the three
+        // files are measured — all in one trip into the browser.
         const sizes = {};
+        const unknown = {};
         for (const [kind, file] of Object.entries(handle.files)) {
-          sizes[kind] = file.bytes || (await sizeOf(handle.page, file));
+          if (file.bytes > 1024) sizes[kind] = file.bytes;
+          else unknown[kind] = file;
         }
+        Object.assign(sizes, await sizesOf(handle.page, unknown));
         const title = String(handle.title ?? '');
         const author = String(handle.author ?? '');
         const fileOf = (kind, file, bytes) => {
@@ -248,7 +266,12 @@ export default {
         // file when a smaller one looks exactly as good on a phone.
         const options = Object.entries(handle.options ?? {}).map(([kind, list]) => [
           kind,
-          list.map((file) => fileOf(kind, file, file.bytes > 1024 ? file.bytes : 0)),
+          list.map((file) => {
+            // A quality that is also the default file already has its size.
+            const same = handle.files[kind] && handle.files[kind].itag === file.itag;
+            const size = file.bytes > 1024 ? file.bytes : same ? sizes[kind] ?? 0 : 0;
+            return fileOf(kind, file, size);
+          }),
         ]);
         const choices = Object.fromEntries(options);
 
@@ -271,9 +294,6 @@ export default {
 
     // The file itself, read in ranges from the page that resolved it, and
     // streamed out as one download, so Chrome shows real progress.
-    const kindParam = url.searchParams.get('kind');
-    const kind = ['plain', 'video', 'audio'].includes(kindParam) ? kindParam : 'plain';
-    const itag = Number(url.searchParams.get('itag') ?? 0);
     const listed = Object.values(handle.options ?? {}).flat();
     // An option that this resolution did not offer falls back to the default
     // of the same kind, so a stale link still downloads something.
@@ -288,7 +308,8 @@ export default {
     const hint = Number(url.searchParams.get('bytes') ?? 0);
     try {
       // The page already measured the file, so its number is trusted and the
-      // extra round trip into the browser is skipped.
+      // extra round trip into the browser is skipped. It is a guess, though,
+      // and the first read replaces it with the truth.
       total = hint > 1024 || file.bytes > 1024 ? Math.max(hint, file.bytes) : await sizeOf(handle.page, file);
       if (!total) total = await sizeOf(handle.page, file);
     } catch {
@@ -301,7 +322,7 @@ export default {
 
     const asked = rangeOf(request.headers.get('range'), total);
     const start = asked?.start ?? 0;
-    const end = asked?.end ?? total - 1;
+    let end = asked?.end ?? total - 1;
     const name = fileName(handle.title, handle.author, suffixOf(file));
 
     // Every client hands out its own address for the same file, and some
@@ -324,60 +345,23 @@ export default {
         // an address this Worker cannot parse is simply not used twice
       }
     }
-    let address = 0;
-
-    const joinAll = (parts) => {
-      if (parts.length === 1) return parts[0];
-      const size = parts.reduce((sum, part) => sum + part.length, 0);
-      const bytes = new Uint8Array(size);
-      let at = 0;
-      for (const part of parts) {
-        bytes.set(part, at);
-        at += part.length;
-      }
-      return bytes;
-    };
-
-    // A single ranged read is capped by YouTube, so a chunk is filled by asking
-    // again from where the last answer stopped.
-    const readChunk = async (from, to) => {
-      const parts = [];
-      let at = from;
-      let rounds = 0;
-      let lastError = null;
-      while (at <= to) {
-        let served = false;
-        for (let turn = 0; turn < urls.length && !served; turn += 1) {
-          const index = (address + turn) % urls.length;
-          try {
-            const bytes = await readRange(handle.page, urls[index], at, to);
-            if (!bytes.length) throw new Error('תשובה ריקה מיוטיוב');
-            parts.push(bytes);
-            at += bytes.length;
-            address = index;
-            served = true;
-          } catch (err) {
-            lastError = err;
-          }
-        }
-        if (!served) throw lastError ?? new Error('לא הצלחתי לקרוא את הקובץ');
-        rounds += 1;
-        if (rounds > 1024) throw new Error('הקריאה לא התקדמה');
-      }
-      return joinAll(parts);
-    };
-
+    // The addresses and the reading itself, which places every window by the
+    // offset YouTube says it begins at rather than the one that was asked for.
+    const reader = createReader({
+      urls,
+      read: (link, at, to) => readRange(handle.page, link, at, to),
+    });
     // The first chunk is read before any header is sent: a file that cannot be
     // read should say so, not arrive as an empty download.
     const firstStop = Math.min(end, start + CHUNK - 1);
     let head = null;
     let headError = null;
     try {
-      head = await readChunk(start, firstStop);
+      head = await reader.readChunk(start, firstStop);
     } catch (err) {
       headError = err;
     }
-    if (!head) {
+    if (!head || !head.length) {
       await closePlayer(handle);
       return json(
         {
@@ -389,7 +373,21 @@ export default {
       );
     }
 
-    let cursor = firstStop + 1;
+    // The real length is settled here, before the browser is told anything: a
+    // placeholder size from the player, a number left over from another quality
+    // and a file that simply ends are all corrected in one place.
+    const knownTotal = reader.known();
+    if (knownTotal) {
+      total = knownTotal;
+      // A whole file is announced as a whole file, even when the guess was
+      // small: a short content-length is a download that stops halfway.
+      end = asked ? Math.min(asked.end, total - 1) : total - 1;
+    } else if (head.length < firstStop - start + 1) {
+      total = start + head.length;
+      end = total - 1;
+    }
+
+    let cursor = start + head.length;
     let closed = false;
     const finish = async () => {
       if (closed) return;
@@ -407,7 +405,7 @@ export default {
         const to = Math.min(end, cursor + CHUNK - 1);
         cursor = to + 1;
         lanes.push(
-          readChunk(from, to).then(
+          reader.readChunk(from, to).then(
             (bytes) => ({ bytes }),
             (error) => ({ error }),
           ),
