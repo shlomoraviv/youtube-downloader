@@ -1,0 +1,32 @@
+name: probe-pot
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: po token provider
+        run: |
+          docker run -d --name bgutil --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provider:latest
+          sleep 8
+          curl -s -m 5 http://127.0.0.1:4416/ping; echo " <- ping"
+          docker logs bgutil 2>&1 | tail -5
+      - name: tools
+        run: |
+          python3 -m pip install -U --quiet "yt-dlp[default]" bgutil-ytdlp-pot-provider
+          curl -fsSL https://deno.land/install.sh | sh
+          echo "$HOME/.deno/bin" >> $GITHUB_PATH
+          yt-dlp --version
+      - name: formats with token
+        run: |
+          yt-dlp -v -F \
+            --extractor-args "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416" \
+            "https://www.youtube.com/watch?v=aqz-KE-bpKQ" 2>&1 | tail -35
+      - name: mweb client
+        run: |
+          yt-dlp -v --simulate \
+            --extractor-args "youtube:player_client=mweb" \
+            --extractor-args "youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416" \
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw" 2>&1 | tail -25
