@@ -35,8 +35,16 @@ const UA_VR =
 
 const CLIENT_UA = { android: UA_ANDROID, ios: UA_IOS, android_vr: UA_VR, web: UA };
 
-/** How long a resolved browser stays around for the download that follows. */
-const KEEP_MS = 120000;
+/**
+ * How long a resolved browser stays around for the download that follows.
+ *
+ * Browser time is what the free plan rations — ten minutes a day — and an idle
+ * session spends it at the same rate as a working one. Two minutes of waiting
+ * for a click that may never come is a third of a download's allowance; forty
+ * five seconds is enough to read the card and press the button, and a click
+ * after that simply opens a new browser.
+ */
+const KEEP_MS = 45000;
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -416,7 +424,7 @@ function arm(browser, id, after = KEEP_MS) {
  * instant while opening a new one waits out the twenty second limit. A short
  * grace keeps that second click fast without spending much browser time.
  */
-export function release(handle, after = 15000) {
+export function release(handle, after = 8000) {
   if (!handle?.browser) return;
   arm(handle.browser, handle.id, after);
 }
