@@ -1,0 +1,20 @@
+name: browser-probe
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: install chromium
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm i --silent puppeteer
+          node -e "console.log(require('puppeteer').executablePath())"
+      - name: real browser vs youtube
+        run: node probe.mjs
