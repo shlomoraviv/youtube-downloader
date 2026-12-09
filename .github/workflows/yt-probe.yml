@@ -1,0 +1,27 @@
+name: yt-probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install -q -U yt-dlp
+          yt-dlp --version
+          ffmpeg -version | head -1
+
+      - name: Probe player clients
+        run: |
+          set +e
+          for c in default,tv tv_embedded ios mweb web_safari android_vr; do
+            echo "=== client: $c ==="
+            yt-dlp --no-warnings --no-check-certificates \
+              --extractor-args "youtube:player_client=$c" \
+              -F "https://www.youtube.com/watch?v=jNQXAC9IVRw" 2>&1 | tail -12
+            echo "exit=$?"
+          done
