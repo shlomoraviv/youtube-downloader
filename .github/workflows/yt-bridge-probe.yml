@@ -14,61 +14,61 @@ jobs:
         run: |
           python -m pip install -q requests
           python - <<'PY'
-import json, requests
+          import json, requests
 
-VID = "jNQXAC9IVRw"
-s = requests.Session()
-s.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          VID = "jNQXAC9IVRw"
+          s = requests.Session()
+          s.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-inv = ["yewtu.be","inv.nadeko.net","invidious.nerdvpn.de","iv.melmac.space","inv.tux.pizza",
-       "invidious.jing.rocks","yt.artemislena.eu","invidious.f5.si","invidious.privacyredirect.com",
-       "invidious.protokolla.fi","id.420129.xyz","inv.vern.cc"]
-print("=== invidious ===")
-for h in inv:
-    try:
-        r = s.get(f"https://{h}/api/v1/videos/{VID}?fields=title,formatStreams,adaptiveFormats", timeout=15)
-        if r.status_code != 200:
-            print(f"{h}: HTTP {r.status_code}"); continue
-        d = r.json()
-        fs = d.get("formatStreams") or []
-        af = d.get("adaptiveFormats") or []
-        print(f"{h}: OK title={d.get('title','?')[:30]!r} formatStreams={len(fs)} adaptive={len(af)}")
-        if fs:
-            u = fs[0]["url"]
-            print("   url_host=", requests.utils.urlparse(u).hostname)
-            rr = s.get(u, headers={"Range":"bytes=0-1023"}, timeout=20)
-            print("   range:", rr.status_code, len(rr.content))
-    except Exception as e:
-        print(f"{h}: ERR {type(e).__name__} {str(e)[:60]}")
+          inv = ["yewtu.be","inv.nadeko.net","invidious.nerdvpn.de","iv.melmac.space","inv.tux.pizza",
+                 "invidious.jing.rocks","yt.artemislena.eu","invidious.f5.si","invidious.privacyredirect.com",
+                 "invidious.protokolla.fi","id.420129.xyz","inv.vern.cc"]
+          print("=== invidious ===")
+          for h in inv:
+              try:
+                  r = s.get(f"https://{h}/api/v1/videos/{VID}?fields=title,formatStreams,adaptiveFormats", timeout=15)
+                  if r.status_code != 200:
+                      print(f"{h}: HTTP {r.status_code}"); continue
+                  d = r.json()
+                  fs = d.get("formatStreams") or []
+                  af = d.get("adaptiveFormats") or []
+                  print(f"{h}: OK title={d.get('title','?')[:30]!r} formatStreams={len(fs)} adaptive={len(af)}")
+                  if fs:
+                      u = fs[0]["url"]
+                      print("   url_host=", requests.utils.urlparse(u).hostname)
+                      rr = s.get(u, headers={"Range":"bytes=0-1023"}, timeout=20)
+                      print("   range:", rr.status_code, len(rr.content))
+              except Exception as e:
+                  print(f"{h}: ERR {type(e).__name__} {str(e)[:60]}")
 
-print("=== piped ===")
-piped = ["pipedapi.kavin.rocks","pipedapi.adminforge.de","api.piped.private.coffee",
-         "pipedapi.drgns.space","pipedapi.reallyaweso.me","pipedapi.ducks.party"]
-for h in piped:
-    try:
-        r = s.get(f"https://{h}/streams/{VID}", timeout=15)
-        if r.status_code != 200:
-            print(f"{h}: HTTP {r.status_code}"); continue
-        d = r.json()
-        vs = d.get("videoStreams") or []
-        print(f"{h}: OK title={d.get('title','?')[:30]!r} videoStreams={len(vs)}")
-        if vs:
-            u = vs[0]["url"]
-            print("   url_host=", requests.utils.urlparse(u).hostname)
-            rr = s.get(u, headers={"Range":"bytes=0-1023"}, timeout=20)
-            print("   range:", rr.status_code, len(rr.content))
-    except Exception as e:
-        print(f"{h}: ERR {type(e).__name__} {str(e)[:60]}")
+          print("=== piped ===")
+          piped = ["pipedapi.kavin.rocks","pipedapi.adminforge.de","api.piped.private.coffee",
+                   "pipedapi.drgns.space","pipedapi.reallyaweso.me","pipedapi.ducks.party"]
+          for h in piped:
+              try:
+                  r = s.get(f"https://{h}/streams/{VID}", timeout=15)
+                  if r.status_code != 200:
+                      print(f"{h}: HTTP {r.status_code}"); continue
+                  d = r.json()
+                  vs = d.get("videoStreams") or []
+                  print(f"{h}: OK title={d.get('title','?')[:30]!r} videoStreams={len(vs)}")
+                  if vs:
+                      u = vs[0]["url"]
+                      print("   url_host=", requests.utils.urlparse(u).hostname)
+                      rr = s.get(u, headers={"Range":"bytes=0-1023"}, timeout=20)
+                      print("   range:", rr.status_code, len(rr.content))
+              except Exception as e:
+                  print(f"{h}: ERR {type(e).__name__} {str(e)[:60]}")
 
-print("=== cobalt ===")
-cob = ["https://api.cobalt.tools/","https://cobalt-api.kwiatekmiki.com/","https://api.cobalt.best/",
-       "https://cobalt-backend.canine.tools/","https://cb.nyako.pw/","https://co.eepy.today/"]
-for base in cob:
-    try:
-        r = s.post(base, json={"url": f"https://www.youtube.com/watch?v={VID}", "videoQuality":"480"},
-                   headers={"Accept":"application/json","Content-Type":"application/json"}, timeout=25)
-        body = r.text[:200].replace("\n"," ")
-        print(f"{base}: HTTP {r.status_code} {body}")
-    except Exception as e:
-        print(f"{base}: ERR {type(e).__name__} {str(e)[:60]}")
-PY
+          print("=== cobalt ===")
+          cob = ["https://api.cobalt.tools/","https://cobalt-api.kwiatekmiki.com/","https://api.cobalt.best/",
+                 "https://cobalt-backend.canine.tools/","https://cb.nyako.pw/","https://co.eepy.today/"]
+          for base in cob:
+              try:
+                  r = s.post(base, json={"url": f"https://www.youtube.com/watch?v={VID}", "videoQuality":"480"},
+                             headers={"Accept":"application/json","Content-Type":"application/json"}, timeout=25)
+                  body = r.text[:200].replace("\n"," ")
+                  print(f"{base}: HTTP {r.status_code} {body}")
+              except Exception as e:
+                  print(f"{base}: ERR {type(e).__name__} {str(e)[:60]}")
+          PY
