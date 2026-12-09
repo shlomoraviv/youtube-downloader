@@ -38,7 +38,7 @@
  *   GET /api/thumb?v=ID                the cover picture, so the page never
  *                                      asks i.ytimg.com (a filter blocks it)
  */
-import { openPlayer, closePlayer, readRange, release, sizeOf, sizesOf, touch } from './resolve.js';
+import { openPlayer, closePlayer, readRange, readWholeSlice, release, sizeOf, sizesOf, touch } from './resolve.js';
 import { createReader } from './bytes.js';
 
 const CORS = {
@@ -353,6 +353,24 @@ export default {
     });
     // The first chunk is read before any header is sent: a file that cannot be
     // read should say so, not arrive as an empty download.
+    // Some addresses serve the first megabyte and answer every ranged read after
+    // it with 403. Such a file is read whole, once, and sliced in the page — but
+    // only while it still fits comfortably in the tab.
+    const wholeOk = total <= 48 * 1024 * 1024;
+    const sliceWhole = async (from, to) => {
+      let last = null;
+      for (const link of urls) {
+        try {
+          const whole = await readWholeSlice(handle.page, link, from, to);
+          if (whole.bytes.length) return whole.bytes;
+          last = new Error('חיתוך ריק');
+        } catch (err) {
+          last = err;
+        }
+      }
+      throw last ?? new Error('הקריאה של הקובץ השלם נכשלה');
+    };
+
     const firstStop = Math.min(end, start + CHUNK - 1);
     let head = null;
     let headError = null;
@@ -360,6 +378,9 @@ export default {
       head = await reader.readChunk(start, firstStop);
     } catch (err) {
       headError = err;
+    }
+    if ((!head || !head.length) && wholeOk) {
+      head = await sliceWhole(start, firstStop).catch(() => null);
     }
     if (!head || !head.length) {
       await closePlayer(handle);
@@ -395,6 +416,34 @@ export default {
       release(handle);
     };
 
+    // A window that fails is worth another try before the download is given
+    // up on: these addresses answer a busy page with a refusal every so often,
+    // and a second ask usually comes back with the bytes. Retrying here is also
+    // what keeps one bad window from ending a whole file part way through.
+    const readWindow = async (from, to) => {
+      let last = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const bytes = await reader.readChunk(from, to);
+          if (bytes.length) return bytes;
+          last = new Error('תשובה ריקה מיוטיוב');
+        } catch (err) {
+          last = err;
+        }
+        if (attempt < 2) await new Promise((done) => setTimeout(done, 250 * (attempt + 1)));
+      }
+      // Windows refused, but the whole file is still readable: slice it instead
+      // of failing a download that is already half way out.
+      if (wholeOk) {
+        try {
+          return await sliceWhole(from, to);
+        } catch {
+          // fall through to the original error, which says more about the cause
+        }
+      }
+      throw last ?? new Error('הקריאה נכשלה');
+    };
+
     // Every chunk is a round trip into the browser. Filling the lanes before
     // waiting means the slow part — the trip — happens while data is already
     // leaving, instead of one chunk at a time.
@@ -405,7 +454,7 @@ export default {
         const to = Math.min(end, cursor + CHUNK - 1);
         cursor = to + 1;
         lanes.push(
-          reader.readChunk(from, to).then(
+          readWindow(from, to).then(
             (bytes) => ({ bytes }),
             (error) => ({ error }),
           ),

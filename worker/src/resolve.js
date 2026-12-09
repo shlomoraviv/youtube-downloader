@@ -447,13 +447,15 @@ async function launch(env) {
   // The wait between new browsers is twenty seconds; a daily limit never ends
   // by waiting. Two retries cover the first and the second is not a minute of
   // the viewer's time spent on a refusal.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       return await puppeteer.launch(env.BROWSER, { keep_alive: KEEP_MS });
     } catch (err) {
       const message = String(err.message ?? err);
-      if (!/429|rate limit|time limit/i.test(message) || attempt === 2) throw err;
-      await pause(3000);
+      if (!/429|rate limit|time limit/i.test(message) || attempt === 4) throw err;
+      // The window is twenty seconds and a refusal says nothing about how much
+      // of it is left, so the wait grows instead of giving up after nine.
+      await pause(4000 + attempt * 2000);
     }
   }
   throw new Error('the browser could not be opened');
@@ -565,13 +567,21 @@ export function readRange(page, url, start, end) {
           binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
         }
         const seen = /bytes\s+(\d+)-(\d+)\/(\d+)/.exec(res.headers.get('content-range') ?? '');
-        // The answer says where it really begins. Asking for 5000000 and
-        // getting the window that starts at 4194304 is a real answer from these
-        // addresses, and placing it at 5000000 is what made files that play and
-        // then refuse to seek.
+        // Most answers name the window they came in, and that name wins: asking
+        // for 5000000 and getting the window that starts at 4194304 is a real
+        // answer from these addresses, and placing it at 5000000 is what made
+        // files that play and then refuse to seek.
+        //
+        // Some answers come as a 206 with no `content-range` at all — measured
+        // here, not guessed: `status 206, content-range: ""` for a one megabyte
+        // window. Reading those as "starts at 0" put every window at the start
+        // of the file, so every read after the first was a window past the end
+        // of its own answer: zero bytes, for the whole file. A 206 without the
+        // header is still the window that was asked for, which is what `from`
+        // is. A 200 is the whole file, so it really does start at 0.
         return {
           data: btoa(binary),
-          start: seen ? Number(seen[1]) : 0,
+          start: seen ? Number(seen[1]) : res.status === 206 ? from : 0,
           total: seen ? Number(seen[3]) : 0,
         };
       },
@@ -585,6 +595,53 @@ export function readRange(page, url, start, end) {
       const bytes = new Uint8Array(binary.length);
       for (let at = 0; at < binary.length; at += 1) bytes[at] = binary.charCodeAt(at);
       return { bytes, start: Number(answer.start ?? 0), total: Number(answer.total ?? 0) };
+    });
+}
+
+/**
+ * A whole file, read once inside the page and kept there so windows can be
+ * sliced out of memory.
+ *
+ * Some addresses answer the first megabyte and then 403 every ranged read after
+ * it — measured here: `range=1000000-1999999` came back 403 on all eleven
+ * addresses of the same audio file. The same address serves the whole file in
+ * one plain request, so a file that refuses windows is read once and sliced in
+ * the page instead of being given up on. It is only worth it for a file that
+ * fits comfortably: the bytes live in the tab, not on disk.
+ */
+export function readWholeSlice(page, url, from, to) {
+  return page
+    .evaluate(
+      async (address, f, t) => {
+        try {
+          window.__whole = window.__whole || new Map();
+          let body = window.__whole.get(address);
+          if (!body) {
+            const res = await fetch(address);
+            if (!res.ok) return { error: `YouTube השיב ${res.status}` };
+            body = new Uint8Array(await res.arrayBuffer());
+            window.__whole.set(address, body);
+          }
+          const part = body.subarray(f, Math.min(t + 1, body.length));
+          let binary = '';
+          for (let at = 0; at < part.length; at += 0x8000) {
+            binary += String.fromCharCode(...part.subarray(at, at + 0x8000));
+          }
+          return { data: btoa(binary), start: f, total: body.length };
+        } catch (err) {
+          return { error: String(err?.message ?? err) };
+        }
+      },
+      url,
+      from,
+      to,
+    )
+    .then((answer) => {
+      if (answer?.error) throw new Error(answer.error);
+      const binary = atob(answer.data ?? '');
+      const bytes = new Uint8Array(binary.length);
+      for (let at = 0; at < binary.length; at += 1) bytes[at] = binary.charCodeAt(at);
+      return { bytes, start: Number(answer.start ?? from), total: Number(answer.total ?? 0) };
     });
 }
 

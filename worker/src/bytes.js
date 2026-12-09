@@ -47,8 +47,13 @@ export function createReader({ urls, read }) {
         if (!answer.bytes.length) throw new Error('תשובה ריקה מיוטיוב');
         if (answer.total > 0) knownTotal = answer.total;
         if (answer.start > at) throw new Error('התשובה התחילה אחרי הבייט המבוקש');
+        const placed = answer.start === at ? answer.bytes : answer.bytes.subarray(at - answer.start);
+        // A window placed past the end of its own answer is empty, and an empty
+        // window is a failed read — not the end of the file. Without this a
+        // wrong placement quietly turned into a download that stopped early.
+        if (!placed.length) throw new Error('תשובה ריקה מהחלון המבוקש');
         address = index;
-        return answer.start === at ? answer.bytes : answer.bytes.subarray(at - answer.start);
+        return placed;
       } catch (err) {
         lastError = err;
       }
@@ -72,6 +77,12 @@ export function createReader({ urls, read }) {
       at += piece.length;
       rounds += 1;
       if (rounds > 4096) throw new Error('הקריאה לא התקדמה');
+    }
+    // A window that came back short is a broken read, unless the file itself
+    // ends there. Answering it with fewer bytes would be a file that plays and
+    // then stops, which is worse than an error the viewer can retry.
+    if (at <= to && !(knownTotal && at >= knownTotal)) {
+      throw new Error(`החלון ${from}-${to} נקטע ב-${at}`);
     }
     return joinAll(parts);
   };
