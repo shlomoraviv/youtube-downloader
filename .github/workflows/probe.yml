@@ -1,0 +1,32 @@
+name: probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/probe.yml'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          python3 -m pip install --quiet --upgrade yt-dlp
+          yt-dlp --version
+          ffmpeg -version | head -1
+      - name: probe clients
+        run: |
+          V=qaP1X-lEtgc
+          for C in default tv android ios web_embedded mweb tv_simply; do
+            echo "===== client: $C ====="
+            if [ "$C" = "default" ]; then A=""; else A="--extractor-args youtube:player_client=$C"; fi
+            timeout 90 yt-dlp $A --no-warnings --print "%(format_id)s %(height)s %(ext)s %(filesize,filesize_approx)s" -f "bv*[height<=720]+ba/b[height<=720]" "https://www.youtube.com/watch?v=$V" 2>&1 | tail -5
+            echo "---- exit: $? ----"
+          done
+      - name: download test
+        run: |
+          V=qaP1X-lEtgc
+          timeout 180 yt-dlp --no-warnings -f "bv*[height<=720]+ba/b[height<=720]" --merge-output-format mp4 -o "t.%(ext)s" "https://www.youtube.com/watch?v=$V" 2>&1 | tail -12
+          ls -l t.* 2>/dev/null || echo "NO FILE"
+          ffprobe -v error -show_entries format=duration,size -of default=nw=1 t.mp4 2>/dev/null || true
