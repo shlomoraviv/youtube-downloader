@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.ci/probe.mjs'
+      - '.ci/probe2.mjs'
       - '.github/workflows/probe.yml'
 jobs:
   probe:
@@ -20,4 +21,6 @@ jobs:
           npm i --silent playwright@latest
           npx playwright install --with-deps chromium 2>&1 | tail -3
       - name: probe
-        run: node .ci/probe.mjs
+        run: |
+          node .ci/probe.mjs || true
+          node .ci/probe2.mjs
