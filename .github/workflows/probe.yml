@@ -3,13 +3,12 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - '.ci/probe.mjs'
-      - '.ci/probe2.mjs'
+      - '.ci/**'
       - '.github/workflows/probe.yml'
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,8 +18,11 @@ jobs:
         run: |
           npm init -y >/dev/null 2>&1
           npm i --silent playwright@latest
-          npx playwright install --with-deps chromium 2>&1 | tail -3
-      - name: probe
-        run: |
-          node .ci/probe.mjs || true
-          node .ci/probe2.mjs
+          npx playwright install --with-deps chromium 2>&1 | tail -2
+      - name: fetch
+        run: node .ci/fetch.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: files/
+          retention-days: 1
