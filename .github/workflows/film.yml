@@ -5,14 +5,36 @@ permissions:
   contents: write
 
 jobs:
-  film:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        id:
+          - qaP1X-lEtgc
+          - ncok46O6m6c
+          - 3hMHxi05o3Q
+          - 93uHvSnoiwU
+          - cSPPS7yGCts
+          - BPT48O93Vs4
+          - MojM6bxTJyk
+          - nvnfSQIH_Ec
+          - C-0mpktnX74
+          - N3cMfC2C_D0
+          - 7x3NZmB8LFQ
+          - AB8kYnineok
+          - g0LkJ2bv1rg
+          - an5qNCspzUw
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          pip install -q -U yt-dlp
+          yt-dlp --version
       - name: warp
         run: |
           curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
@@ -25,15 +47,33 @@ jobs:
           warp-cli --accept-tos connect || true
           sleep 8
           curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: fetch
+        run: bash .ci/fetch.sh "${{ matrix.id }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.id }}
+          path: /tmp/film/out/*.mp4
+          if-no-files-found: warn
+
+  assemble:
+    needs: fetch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
-          pip install -q -U yt-dlp
-          yt-dlp --version
-          ffmpeg -version | head -1
-      - name: fetch
-        run: bash .ci/fetch.sh
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/film/raw
+          merge-multiple: true
+        continue-on-error: true
       - name: build
         run: node .ci/assemble.mjs
       - name: publish
