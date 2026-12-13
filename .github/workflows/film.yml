@@ -109,8 +109,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p /tmp/film/raw
-          gh run download "${{ inputs.base_run }}" --dir /tmp/film/base --pattern 'seg-*' || true
-          find /tmp/film/base -name '*.mp4' -size +20k -exec cp -n {} /tmp/film/raw/ \;
+          for run in $(echo "${{ inputs.base_run }}" | tr ',' ' '); do
+            gh run download "$run" --dir "/tmp/film/base-$run" --pattern 'seg-*' || true
+          done
+          find /tmp/film/base-* -name '*.mp4' -size +20k -exec cp -n {} /tmp/film/raw/ \;
           ls /tmp/film/raw | wc -l
       - uses: actions/download-artifact@v4
         with:
