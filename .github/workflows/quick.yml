@@ -21,4 +21,5 @@ jobs:
           warp-cli --accept-tos connect || true
           sleep 6
           pip install -q -U yt-dlp
+          SUDOKEEP=""
           bash .ci/quick.sh
