@@ -10,6 +10,10 @@ on:
         description: previous run id to reuse segments from
         required: false
         default: ""
+      assemble_only:
+        description: skip downloading, rebuild from base_run (true/false)
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -37,6 +41,7 @@ jobs:
 
   fetch:
     needs: plan
+    if: inputs.assemble_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:

@@ -49,18 +49,28 @@ const stamp = (total) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 };
 
+// A cue is read in a few seconds, so each one gets its own moment on screen
+// instead of being stretched across a whole demo: a title card, then the notes
+// evenly spaced with breathing room between them.
 let offset = 0;
 let n = 0;
 const srt = [];
+const push = (from, to, text) => {
+  const start = offset + from;
+  const end = offset + to;
+  if (end - start < 0.8) return;
+  n += 1;
+  srt.push(`${n}\n${stamp(start)} --> ${stamp(end)}\n${text}\n`);
+};
 for (const seg of done) {
-  const scale = seg.duration / 50;
-  for (const [from, to, text] of seg.cues) {
-    const start = Math.min(offset + from * scale, offset + seg.duration - 0.5);
-    const end = Math.min(offset + to * scale, offset + seg.duration - 0.1);
-    if (end <= start) continue;
-    n += 1;
-    srt.push(`${n}\n${stamp(start)} --> ${stamp(end)}\n${text}\n`);
-  }
+  const lead = Math.min(5.5, seg.duration * 0.12);
+  push(0.3, lead, `· ${seg.title} ·`);
+  const step = Math.max(seg.duration - lead - 0.5, 1) / seg.cues.length;
+  const show = Math.min(7.5, Math.max(2.2, step * 0.8));
+  seg.cues.forEach(([, , text], i) => {
+    const from = lead + i * step;
+    push(from, Math.min(from + show, seg.duration - 0.3), text);
+  });
   offset += seg.duration;
 }
 writeFileSync(join(WORK, 'subs.srt'), srt.join('\n'), 'utf8');
