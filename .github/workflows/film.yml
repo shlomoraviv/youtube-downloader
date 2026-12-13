@@ -128,8 +128,8 @@ jobs:
         run: |
           ls -l /tmp/film/film.mp4 2>/dev/null || true
           if [ -f /tmp/film/film.mp4 ]; then
-            gh release delete film --yes --cleanup-tag 2>/dev/null || true
-            gh release create film /tmp/film/film.mp4 /tmp/film/subs.srt \
-              --title "אומנויות לחימה סיניות — מבחר הדגמות" \
-              --notes "סרט מאוחד עם כתוביות עברית. הווידאו: 640x360, קול AAC. כתוביות: מסלול עברית מוטבע (soft) וגם קובץ SRT נפרד."
+            gh release delete film2 --yes --cleanup-tag 2>/dev/null || true
+            gh release create film2 /tmp/film/film.mp4 /tmp/film/subs.srt \
+              --title "אימוני לחימה — מבחר טכניקות" \
+              --notes "קטעי אימון וטכניקה קצרים מ-16 מקורות: ג'יט קון דו, וינג צ'ון, שאולין, מואי תאי, קארטה, טאקוונדו ואיגרוף. הסבר בעברית לכל שיטה. וידאו 640x360, קול AAC, מסלול כתוביות עברית מוטבע וגם קובץ SRT נפרד."
           fi
