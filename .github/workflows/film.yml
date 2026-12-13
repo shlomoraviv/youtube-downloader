@@ -29,12 +29,24 @@ jobs:
           - an5qNCspzUw
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
-          pip install -q -U yt-dlp
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
           yt-dlp --version
+      - name: pot server
+        run: |
+          git clone --quiet --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider /tmp/bg
+          cd /tmp/bg/server
+          npm i --silent
+          npx tsc
+          nohup node /tmp/bg/server/build/main.js --port 4416 > /tmp/bg.log 2>&1 &
+          sleep 6
+          curl -s -m 10 http://127.0.0.1:4416/ping && echo " <- pot ready"
       - name: warp
         run: |
           curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true

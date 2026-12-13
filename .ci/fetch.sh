@@ -5,6 +5,9 @@
 set -uo pipefail
 
 PROXY="socks5://127.0.0.1:40000"
+# YouTube hands out the media formats only to a client that brings a PO
+# token, which the local bgutil server mints from the page's BotGuard run.
+POT="--extractor-args youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416"
 ID="$1"
 WORK="/tmp/film/tmp-$ID"
 OUT="/tmp/film/out"
@@ -30,7 +33,7 @@ for round in 1 2 3 4 5 6 7 8; do
   rm -rf "$WORK"; mkdir -p "$WORK"
   echo "== $ID round $round"
   timeout 200 yt-dlp --proxy "$PROXY" --newline --no-warnings --no-playlist \
-    --retries 2 --fragment-retries 5 --socket-timeout 25 \
+    $POT --retries 2 --fragment-retries 5 --socket-timeout 25 \
     -f 'bv*[height<=480]+ba/b' \
     -o "$WORK/a.%(ext)s" \
     "https://www.youtube.com/watch?v=$ID" 2>&1 | grep -E "Destination|100% of|ERROR" | tail -4
