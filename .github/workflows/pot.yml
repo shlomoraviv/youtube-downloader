@@ -1,0 +1,48 @@
+name: probe pot
+on: workflow_dispatch
+
+jobs:
+  pot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
+          yt-dlp --version
+      - name: pot server
+        run: |
+          git clone --quiet --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider /tmp/bg
+          cd /tmp/bg/server
+          npm i --silent
+          npx tsc
+          nohup node /tmp/bg/server/build/main.js --port 4416 > /tmp/bg.log 2>&1 &
+          sleep 6
+          curl -s -m 10 http://127.0.0.1:4416/ping && echo " <- ping"
+          tail -5 /tmp/bg.log
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: try
+        run: |
+          set +e
+          POT="--extractor-args youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416"
+          echo "### formats with pot"
+          timeout 180 yt-dlp --proxy socks5://127.0.0.1:40000 --no-warnings --no-playlist \
+            $POT -F "https://www.youtube.com/watch?v=qaP1X-lEtgc" 2>&1 | tail -20
+          echo "### download with pot"
+          timeout 200 yt-dlp --proxy socks5://127.0.0.1:40000 --no-warnings --no-playlist \
+            $POT -f 'bv*[height<=480]+ba/b' -o "/tmp/pot.%(ext)s" \
+            "https://www.youtube.com/watch?v=qaP1X-lEtgc" 2>&1 | tail -6
+          ls -l /tmp/pot.* 2>/dev/null || echo "no file"
+          tail -10 /tmp/bg.log
