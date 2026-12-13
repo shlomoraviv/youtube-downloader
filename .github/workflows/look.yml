@@ -1,0 +1,62 @@
+name: look
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: reference video id
+        required: true
+        default: 7GEIVuHVibw
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          pip install -q -U yt-dlp
+          yt-dlp --version
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: meta
+        run: |
+          set -uo pipefail
+          P="--proxy socks5://127.0.0.1:40000"
+          ID="${{ inputs.id }}"
+          for r in 1 2 3; do
+            out=$(yt-dlp $P --no-warnings --skip-download --print "%(id)s|%(title)s|%(uploader)s|%(channel_id)s|%(duration)s|%(view_count)s" "https://www.youtube.com/watch?v=$ID" 2>&1 | tail -3)
+            echo "$out"
+            case "$out" in *"|"*) break;; esac
+            warp-cli --accept-tos disconnect >/dev/null 2>&1
+            warp-cli --accept-tos registration delete >/dev/null 2>&1
+            warp-cli --accept-tos registration new >/dev/null 2>&1
+            warp-cli --accept-tos mode proxy >/dev/null 2>&1
+            warp-cli --accept-tos connect >/dev/null 2>&1
+            sleep 8
+          done
+      - name: channel
+        run: |
+          set -uo pipefail
+          P="--proxy socks5://127.0.0.1:40000"
+          ID="${{ inputs.id }}"
+          CH=$(yt-dlp $P --no-warnings --skip-download --print "%(channel_id)s" "https://www.youtube.com/watch?v=$ID" 2>/dev/null | tail -1)
+          echo "channel=$CH"
+          [ -n "$CH" ] || exit 0
+          yt-dlp $P --no-warnings --flat-playlist --print "%(id)s|%(title)s|%(duration)s" \
+            "https://www.youtube.com/channel/$CH/videos" 2>&1 | head -30
