@@ -10,15 +10,22 @@ WORK="/tmp/film/tmp-$ID"
 OUT="/tmp/film/out"
 mkdir -p "$WORK" "$OUT"
 
+# A reconnect keeps the same WARP identity and therefore the same exit
+# address, which is the one being refused. A fresh registration is a new
+# identity and a new address, which is what made this work by hand.
 rotate() {
   warp-cli --accept-tos disconnect >/dev/null 2>&1
-  sleep 2
+  warp-cli --accept-tos registration delete >/dev/null 2>&1
+  sleep 1
+  warp-cli --accept-tos registration new >/dev/null 2>&1
+  warp-cli --accept-tos mode proxy >/dev/null 2>&1
+  warp-cli --accept-tos proxy port 40000 >/dev/null 2>&1
   warp-cli --accept-tos connect >/dev/null 2>&1
-  sleep 6
+  sleep 7
   curl -s -m 12 -x "$PROXY" https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E "^ip=" || true
 }
 
-for round in 1 2 3 4 5 6; do
+for round in 1 2 3 4 5 6 7 8; do
   [ "$round" -gt 1 ] && rotate
   rm -rf "$WORK"; mkdir -p "$WORK"
   echo "== $ID round $round"
