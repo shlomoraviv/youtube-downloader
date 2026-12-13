@@ -1,0 +1,46 @@
+name: build film
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: tools
+        run: |
+          pip install -q -U yt-dlp
+          yt-dlp --version
+          ffmpeg -version | head -1
+      - name: build
+        run: node .ci/build.mjs
+      - name: publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -l /tmp/film/film.mp4 2>/dev/null || true
+          if [ -f /tmp/film/film.mp4 ]; then
+            gh release delete film --yes --cleanup-tag 2>/dev/null || true
+            gh release create film /tmp/film/film.mp4 /tmp/film/subs.srt \
+              --title "אומנויות לחימה סיניות — מבחר הדגמות" \
+              --notes "סרט מאוחד עם כתוביות עברית. הווידאו: 640x360, קול AAC. כתוביות: מסלול עברית מוטבע (soft) וגם קובץ SRT נפרד."
+          fi
