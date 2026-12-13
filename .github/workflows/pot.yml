@@ -1,0 +1,24 @@
+name: pot
+on: workflow_dispatch
+
+jobs:
+  pot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: provider
+        run: |
+          docker run -d --name bgutil --restart always -p 4416:4416 brainicism/bgutil-ytdlp-pot-provider:latest
+          sleep 12
+          docker ps --format '{{.Names}} {{.Image}} {{.Status}}'
+          curl -s -m 20 http://127.0.0.1:4416/ping || echo "no ping route"
+      - name: ytdlp
+        run: |
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
+          yt-dlp --version
+          echo "=== formats ==="
+          timeout 120 yt-dlp --verbose -F "https://www.youtube.com/watch?v=jNQXAC9IVRw" 2>&1 | grep -E "pot|PO token|ERROR|^18 |[0-9]+ +mp4" | head -20
+          echo "=== download ==="
+          timeout 240 yt-dlp -f 'bv*[height<=480]+ba/b' --merge-output-format mp4 -o /tmp/q.mp4 "https://www.youtube.com/watch?v=jNQXAC9IVRw" 2>&1 | tail -5
+          ls -l /tmp/q.mp4 2>/dev/null || echo "no file"
