@@ -9,12 +9,14 @@ const infoRes = await fetch(`${B}/api/info?v=${ID}`);
 const info = await infoRes.json();
 console.log('info', infoRes.status, JSON.stringify(info).slice(0, 700));
 
-const entry = info?.files?.[KIND];
+const kinds = KIND === 'all' ? Object.keys(info.files ?? {}) : [KIND];
+for (const kind of kinds) {
+const entry = info?.files?.[kind];
 if (!entry?.url) {
-  console.log('no url for', KIND);
-  process.exit(0);
+  console.log('no url for', kind);
+  continue;
 }
-console.log('declared bytes:', entry.bytes, 'url:', entry.url);
+console.log('---', kind, 'declared bytes:', entry.bytes, 'url:', entry.url);
 
 const started = Date.now();
 const res = await fetch(entry.url);
@@ -35,3 +37,4 @@ console.log('content-disposition:', res.headers.get('content-disposition'));
 console.log(`downloaded ${total} bytes in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 console.log('first bytes:', buf.subarray(0, 12).toString('hex'), 'tail:', buf.subarray(-8).toString('hex'));
 console.log(total === Number(entry.bytes) ? 'SIZE MATCHES' : 'SIZE MISMATCH');
+}

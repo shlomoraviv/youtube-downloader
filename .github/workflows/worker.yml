@@ -9,4 +9,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node .ci/worker.mjs jNQXAC9IVRw plain
+      - run: node .ci/worker.mjs qaP1X-lEtgc all
