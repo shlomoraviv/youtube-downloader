@@ -34,15 +34,19 @@ for round in 1 2 3 4 5 6 7 8; do
   echo "== $ID round $round"
   timeout 200 yt-dlp --proxy "$PROXY" --newline --no-warnings --no-playlist \
     $POT --retries 2 --fragment-retries 5 --socket-timeout 25 \
-    -f 'bv*[height<=480]+ba/b' \
+    -f 'bv*[height<=480]+ba/b' --merge-output-format mp4 \
     -o "$WORK/a.%(ext)s" \
     "https://www.youtube.com/watch?v=$ID" 2>&1 | grep -E "Destination|100% of|ERROR" | tail -4
 
-  video=$(ls "$WORK"/a.f*.mp4 "$WORK"/a.f*.webm 2>/dev/null | head -1)
-  if [ -n "$video" ]; then
-    if [ -f "$WORK/a.mp4" ]; then
-      cp "$WORK/a.mp4" "$OUT/$ID.mp4"
-    else
+  # yt-dlp merges the two streams itself when it can, so the finished file is
+  # the thing to take first; only an unmerged pair needs ffmpeg by hand.
+  if [ -f "$WORK/a.mp4" ]; then
+    cp "$WORK/a.mp4" "$OUT/$ID.mp4"
+  elif [ -f "$WORK/a.mkv" ]; then
+    ffmpeg -y -v error -i "$WORK/a.mkv" -c copy -movflags +faststart "$OUT/$ID.mp4"
+  else
+    video=$(ls "$WORK"/a.f*.mp4 "$WORK"/a.f*.webm 2>/dev/null | head -1)
+    if [ -n "$video" ]; then
       audio=$(ls "$WORK"/a.f*.m4a "$WORK"/a.f*.webm 2>/dev/null | grep -v "^$video$" | head -1)
       if [ -n "$audio" ]; then
         ffmpeg -y -v error -i "$video" -i "$audio" -c copy -movflags +faststart "$OUT/$ID.mp4"
