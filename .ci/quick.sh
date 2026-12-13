@@ -2,17 +2,18 @@
 set -uo pipefail
 P="socks5://127.0.0.1:40000"
 ID=jNQXAC9IVRw
-for round in 1 2 3 4 5 6; do
-  warp-cli --accept-tos disconnect >/dev/null 2>&1
-  sleep 2
-  warp-cli --accept-tos connect >/dev/null 2>&1
-  sleep 5
-  ip=$(curl -s -m 10 -x "$P" https://www.cloudflare.com/cdn-cgi/trace | grep -E "^ip=")
-  echo "### round $round $ip"
-  for c in "" tv mweb; do
-    a=()
-    [ -n "$c" ] && a=(--extractor-args "youtube:player_client=$c")
-    echo "-- client '${c:-default}'"
-    timeout 60 yt-dlp --proxy "$P" --no-warnings "${a[@]}" -F "https://www.youtube.com/watch?v=$ID" 2>&1 | grep -E "ERROR|^18 |^137 |^140 |[0-9]+ +mp4" | head -4
-  done
+rm -rf /tmp/q && mkdir -p /tmp/q
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  echo "### attempt $attempt"
+  rm -f /tmp/q/a.mp4
+  timeout 180 yt-dlp --proxy "$P" --no-warnings --retries 3 --socket-timeout 20 \
+    -f 'bv*[height<=480]+ba/b' --merge-output-format mp4 \
+    -o /tmp/q/a.mp4 "https://www.youtube.com/watch?v=$ID" 2>&1 | tail -3
+  if [ -s /tmp/q/a.mp4 ]; then
+    echo "SUCCESS size=$(stat -c%s /tmp/q/a.mp4)"
+    ffprobe -v error -show_entries format=duration:stream=codec_name,height -of default=nw=1 /tmp/q/a.mp4 | head -8
+    exit 0
+  fi
+  sleep 3
 done
+echo "ALL FAILED"
