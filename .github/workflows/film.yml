@@ -30,8 +30,10 @@ jobs:
           pip install -q -U yt-dlp
           yt-dlp --version
           ffmpeg -version | head -1
+      - name: fetch
+        run: bash .ci/fetch.sh
       - name: build
-        run: node .ci/build.mjs
+        run: node .ci/assemble.mjs
       - name: publish
         if: always()
         env:
