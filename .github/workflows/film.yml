@@ -1,32 +1,49 @@
 name: build film
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: segment ids, space separated (empty = all)
+        required: false
+        default: ""
+      base_run:
+        description: previous run id to reuse segments from
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.p.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .ci
+      - id: p
+        run: |
+          node -e '
+            const input = (process.env.IN || "").trim();
+            const all = require("./.ci/segments.json").map((s) => s.id);
+            const ids = input ? input.split(/\s+/).filter(Boolean) : all;
+            console.log("ids=" + JSON.stringify(ids));
+          ' >> "$GITHUB_OUTPUT"
+        env:
+          IN: ${{ inputs.ids }}
+
+
   fetch:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        id:
-          - qaP1X-lEtgc
-          - ncok46O6m6c
-          - 3hMHxi05o3Q
-          - 93uHvSnoiwU
-          - cSPPS7yGCts
-          - BPT48O93Vs4
-          - MojM6bxTJyk
-          - nvnfSQIH_Ec
-          - C-0mpktnX74
-          - N3cMfC2C_D0
-          - 7x3NZmB8LFQ
-          - AB8kYnineok
-          - g0LkJ2bv1rg
-          - an5qNCspzUw
+        id: ${{ fromJSON(needs.plan.outputs.ids) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -81,6 +98,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
+      - name: earlier segments
+        if: inputs.base_run != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/film/raw
+          gh run download "${{ inputs.base_run }}" --dir /tmp/film/base --pattern 'seg-*' || true
+          find /tmp/film/base -name '*.mp4' -size +20k -exec cp -n {} /tmp/film/raw/ \;
+          ls /tmp/film/raw | wc -l
       - uses: actions/download-artifact@v4
         with:
           path: /tmp/film/raw
