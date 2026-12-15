@@ -91,7 +91,7 @@ run('ffmpeg', [
   '-c:v', 'copy', '-c:a', 'copy', '-c:s', 'mov_text',
   '-metadata:s:s:0', 'language=heb',
   '-metadata:s:s:0', 'title=עברית',
-  '-metadata', 'title=אימוני לחימה - מבחר טכניקות',
+  '-metadata', 'title=אומנויות לחימה סיניות - אימון ומבחר טכניקות',
   '-movflags', '+faststart',
   join(WORK, 'film.mp4'),
 ]);
