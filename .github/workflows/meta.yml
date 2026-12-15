@@ -1,0 +1,56 @@
+name: meta
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: video ids separated by spaces
+        required: true
+        default: "7GEIVuHVibw"
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
+      - name: pot server
+        run: |
+          git clone --quiet --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider /tmp/bg
+          cd /tmp/bg/server
+          npm i --silent
+          npx tsc
+          nohup node /tmp/bg/server/build/main.js --port 4416 > /tmp/bg.log 2>&1 &
+          sleep 6
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: dump
+        run: |
+          set -uo pipefail
+          P="--proxy socks5://127.0.0.1:40000"
+          POT="--extractor-args youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416"
+          for ID in ${{ inputs.ids }}; do
+            echo "###ID $ID"
+            yt-dlp $P $POT --no-warnings --skip-download --print "%(id)s|%(title)s|%(uploader)s|%(duration)s" \
+              "https://www.youtube.com/watch?v=$ID" 2>&1 | tail -2
+            yt-dlp $P $POT --no-warnings --skip-download --print "%(description)s" \
+              "https://www.youtube.com/watch?v=$ID" 2>&1 | tr '\n' ' ' | cut -c1-1200
+            echo
+            echo "###END $ID"
+          done
