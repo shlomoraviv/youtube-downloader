@@ -42,15 +42,36 @@ jobs:
           curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
       - name: dump
         run: |
-          set -uo pipefail
+          set +e
           P="--proxy socks5://127.0.0.1:40000"
           POT="--extractor-args youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416"
+          rotate() {
+            warp-cli --accept-tos registration delete >/dev/null 2>&1
+            warp-cli --accept-tos registration new >/dev/null 2>&1
+            warp-cli --accept-tos mode proxy >/dev/null 2>&1
+            warp-cli --accept-tos proxy port 40000 >/dev/null 2>&1
+            warp-cli --accept-tos connect >/dev/null 2>&1
+            sleep 7
+          }
           for ID in ${{ inputs.ids }}; do
             echo "###ID $ID"
-            yt-dlp $P $POT --no-warnings --skip-download --print "%(id)s|%(title)s|%(uploader)s|%(duration)s" \
-              "https://www.youtube.com/watch?v=$ID" 2>&1 | tail -2
-            yt-dlp $P $POT --no-warnings --skip-download --print "%(description)s" \
-              "https://www.youtube.com/watch?v=$ID" 2>&1 | tr '\n' ' ' | cut -c1-1200
+            info=""
+            for try in 1 2 3 4 5 6; do
+              info="$(yt-dlp $P $POT --no-warnings --skip-download --print "%(id)s|%(title)s|%(uploader)s|%(duration)s" \
+                "https://www.youtube.com/watch?v=$ID" 2>&1 | tail -1)"
+              echo "$info" | grep -q "^$ID|" && break
+              [ "$try" -lt 6 ] && rotate
+            done
+            echo "$info"
+            desc=""
+            for try in 1 2 3 4; do
+              desc="$(yt-dlp $P $POT --no-warnings --skip-download --print "%(description)s" \
+                "https://www.youtube.com/watch?v=$ID" 2>&1 | tr '\n' ' ' | cut -c1-1200)"
+              echo "$desc" | grep -qiE "^ERROR|Sign in to confirm" || break
+              [ "$try" -lt 4 ] && rotate
+            done
+            echo "$desc"
             echo
             echo "###END $ID"
           done
+          exit 0
