@@ -128,8 +128,8 @@ jobs:
         run: |
           ls -l /tmp/film/film.mp4 2>/dev/null || true
           if [ -f /tmp/film/film.mp4 ]; then
-            gh release delete film3 --yes --cleanup-tag 2>/dev/null || true
-            gh release create film3 /tmp/film/film.mp4 /tmp/film/subs.srt \
-              --title "אומנויות לחימה סיניות — אימון ומבחר טכניקות" \
-              --notes "16 קטעי אימון וטכניקה של אומנויות לחימה סיניות: שאולין, הונג גאר, וינג צ'ון, צ'וי לי פוט, סאנדה, שינג יי, בא גוא, וושו וטאי צ'י — וגם קטע ג'יט קון דו. הסבר בעברית לכל שיטה. וידאו 640x360, קול AAC, מסלול כתוביות עברית מוטבע וגם קובץ SRT נפרד."
+            gh release delete film4 --yes --cleanup-tag 2>/dev/null || true
+            gh release create film4 /tmp/film/film.mp4 /tmp/film/subs.srt \
+              --title "אגדת ההיגרוף — קדימונים, ראיונות וניתוחי קרבות" \
+              --notes "מקבץ על הסרט Fist of Legend (אגדת ההיגרוף, 1994): קדימונים רשמיים, ראיונות ומאחורי הקלעים, וניתוחי קרבות — הכול עם הסבר בעברית. וידאו 640x360, קול AAC, מסלול כתוביות עברית מוטבע וגם קובץ SRT נפרד."
           fi

@@ -91,7 +91,7 @@ run('ffmpeg', [
   '-c:v', 'copy', '-c:a', 'copy', '-c:s', 'mov_text',
   '-metadata:s:s:0', 'language=heb',
   '-metadata:s:s:0', 'title=עברית',
-  '-metadata', 'title=אומנויות לחימה סיניות - אימון ומבחר טכניקות',
+  '-metadata', 'title=אגדת ההיגרוף - קדימונים, ראיונות וניתוחי קרבות',
   '-movflags', '+faststart',
   join(WORK, 'film.mp4'),
 ]);
