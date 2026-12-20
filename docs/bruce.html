@@ -171,6 +171,13 @@
       .source-note { font-size: 13px; color: var(--dim); margin: 14px 2px 8px; line-height: 1.6; }
       .source-note a { color: var(--gold); font-weight: 700; }
       @media (min-width: 760px) { .sources.cols { grid-template-columns: 1fr 1fr; } }
+      .clip-stage { margin-top: 12px; }
+      .clip-wrap { border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+      .clip-foot { padding: 10px 2px 12px; border-top: 0; }
+      .clip-foot p { color: var(--muted); font-size: 14px; font-weight: 600; }
+      #clipList { margin-top: 4px; }
+      .clip-item .chap-time { min-width: 56px; }
+      @media (min-width: 760px) { #clipList { grid-template-columns: 1fr 1fr; } }
 
       @media (max-width: 640px) {
         .wrap { width: min(980px, 100% - 24px); }
@@ -251,6 +258,91 @@
         <h2>מה יש בפנים</h2>
         <p>לחיצה על פרק מפעילה את הצפייה מאותה נקודה.</p>
         <section class="group"><h3>קדימונים רשמיים</h3><ol class="chaps"><li><button type="button" class="chap" data-start="0.000"><span class="chap-time" dir="ltr">0:00</span><span class="chap-title">Enter the Dragon — קדימון 4K רשמי (Warner Bros.)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="130.861"><span class="chap-time" dir="ltr">2:11</span><span class="chap-title">Enter the Dragon — קדימון קולנועי מקורי</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="228.422"><span class="chap-time" dir="ltr">3:48</span><span class="chap-title">Enter the Dragon — קדימון קלאסי (HD)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="353.083"><span class="chap-time" dir="ltr">5:53</span><span class="chap-title">דרך הדרקון — קדימון (1972)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="499.484"><span class="chap-time" dir="ltr">8:19</span><span class="chap-title">דרך הדרקון — קדימון מקורי</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="785.951"><span class="chap-time" dir="ltr">13:06</span><span class="chap-title">Fist of Fury — קדימון 4K רשמי (Arrow Video)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="829.572"><span class="chap-time" dir="ltr">13:50</span><span class="chap-title">Fist of Fury — קדימון מקורי (1972)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="1079.673"><span class="chap-time" dir="ltr">18:00</span><span class="chap-title">Fist of Fury — קדימון קולנועי אמריקאי</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="1205.334"><span class="chap-time" dir="ltr">20:05</span><span class="chap-title">Game of Death — קדימון (1978)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="1349.935"><span class="chap-time" dir="ltr">22:30</span><span class="chap-title">Game of Death — קדימון באיכות גבוהה</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="1521.236"><span class="chap-time" dir="ltr">25:21</span><span class="chap-title">הבוס הגדול — קדימון (1971)</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="1639.197"><span class="chap-time" dir="ltr">27:19</span><span class="chap-title">הדרקון: סיפורו של ברוס לי — קדימון</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li></ol></section><section class="group"><h3>ראיונות, מאחורי הקלעים ופילוסופיה</h3><ol class="chaps"><li><button type="button" class="chap" data-start="1762.471"><span class="chap-time" dir="ltr">29:22</span><span class="chap-title">הראיון האבוד — פייר ברטון, 1971</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="3239.612"><span class="chap-time" dir="ltr">54:00</span><span class="chap-title">ראיון 1965</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="3726.693"><span class="chap-time" dir="ltr">1:02:07</span><span class="chap-title">מבחן המסך הראשון — &#x27;הצרעה הירוקה&#x27;, 1964</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="4213.754"><span class="chap-time" dir="ltr">1:10:14</span><span class="chap-title">ראיון רדיו עם טד תומאס, 1972</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="5078.235"><span class="chap-time" dir="ltr">1:24:38</span><span class="chap-title">ראיון הטלפון האחרון — אלכס ב. בלוק, 1972</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="6420.856"><span class="chap-time" dir="ltr">1:47:01</span><span class="chap-title">ברוס לי ומוחמד עלי בתוכנית מרב גריפין, 1972</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="6903.557"><span class="chap-time" dir="ltr">1:55:04</span><span class="chap-title">ראיון נדיר עם הארי מרטין</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="6977.518"><span class="chap-time" dir="ltr">1:56:18</span><span class="chap-title">פילוסופיית ברוס לי</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li></ol></section><section class="group"><h3>ניתוחי קרבות</h3><ol class="chaps"><li><button type="button" class="chap" data-start="7213.539"><span class="chap-time" dir="ltr">2:00:14</span><span class="chap-title">פירוק קרב עם סקוט אדקינס — Enter the Dragon</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="7544.400"><span class="chap-time" dir="ltr">2:05:44</span><span class="chap-title">ברוס לי נגד צ&#x27;אק נוריס — ניתוח קרב</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="8405.801"><span class="chap-time" dir="ltr">2:20:06</span><span class="chap-title">ניתוח סצנת הקרב ב&#x27;אגרוף הזעם&#x27; — רוב אייגר</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="10025.042"><span class="chap-time" dir="ltr">2:47:05</span><span class="chap-title">הקרב של Enter the Dragon — מוסבר</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="10205.763"><span class="chap-time" dir="ltr">2:50:06</span><span class="chap-title">IGN — 10 סצנות הקרב הגדולות של ברוס לי</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li></ol></section><section class="group"><h3>ארכיון, הדגמות וקטעים נדירים</h3><ol class="chaps"><li><button type="button" class="chap" data-start="10490.704"><span class="chap-time" dir="ltr">2:54:51</span><span class="chap-title">פינג פונג עם נונצ&#x27;קות</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="10563.745"><span class="chap-time" dir="ltr">2:56:04</span><span class="chap-title">הדגמה בלונג ביץ&#x27;, 1964</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="10976.386"><span class="chap-time" dir="ltr">3:02:56</span><span class="chap-title">הדגמה בלונג ביץ&#x27;, 1967 — גרסה מקורית</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="11476.227"><span class="chap-time" dir="ltr">3:11:16</span><span class="chap-title">ברוס לי בלונג ביץ&#x27; — Black Belt TV</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="12828.464"><span class="chap-time" dir="ltr">3:33:48</span><span class="chap-title">האינץ&#x27; פאנץ&#x27;</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="12855.945"><span class="chap-time" dir="ltr">3:34:16</span><span class="chap-title">מהירות האגרוף</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li><li><button type="button" class="chap" data-start="12868.946"><span class="chap-time" dir="ltr">3:34:29</span><span class="chap-title">צילומי ארכיון נדירים</span><span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></li></ol></section>
+      </section>
+
+
+      <section class="chapters-card" aria-label="הסרטונים שהורדו — צפייה ישירה" id="clips">
+        <h2>הסרטונים שנמשכו לעמוד — צפייה ישירה</h2>
+        <p>12 סרטונים קצרים שהורדו לתוך GitHub Releases. בחרו סרטון מהרשימה והוא יתנגן כאן מיד; אפשר גם להוריד כל סרטון למכשיר.</p>
+        <div class="clip-stage">
+          <div class="player-wrap clip-wrap">
+            <video id="clipPlayer" controls playsinline preload="none" poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/3zRsgsUWYks.jpg" aria-label="נגן הסרטונים">
+              <source id="clipSource" src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/3zRsgsUWYks.mp4" type="video/mp4" />
+              הדפדפן שלך לא תומך בנגן וידאו.
+            </video>
+          </div>
+          <div class="player-foot clip-foot">
+            <p id="clipNow">ברוס לי — &quot;Boards Don&#x27;t Hit Back&quot; מתוך Enter The Dragon</p>
+            <div class="actions">
+              <a id="clipDl" class="btn gold" href="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/3zRsgsUWYks.mp4" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11.5L12 16l4.5-4.5M5 20h14"/></svg>
+                הורדת הסרטון
+              </a>
+            </div>
+          </div>
+        </div>
+        <ol class="chaps clip-list" id="clipList">
+          <li><button type="button" class="chap clip-item active" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/3zRsgsUWYks.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/3zRsgsUWYks.jpg" data-title="ברוס לי — &quot;Boards Don&#x27;t Hit Back&quot; מתוך Enter The Dragon" aria-current="true">
+            <span class="chap-time" dir="ltr">68.4M</span>
+            <span class="chap-title">ברוס לי — &quot;Boards Don&#x27;t Hit Back&quot; מתוך Enter The Dragon</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/NlTyJhbTxxo.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/NlTyJhbTxxo.jpg" data-title="ברוס לי נגד צ&#x27;אק נוריס — הקרב המלא ב-4K">
+            <span class="chap-time" dir="ltr">20.5M</span>
+            <span class="chap-title">ברוס לי נגד צ&#x27;אק נוריס — הקרב המלא ב-4K</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/oCBGTCNJW2g.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/oCBGTCNJW2g.jpg" data-title="IP MAN 4: The Finale — הקדימון הבינלאומי">
+            <span class="chap-time" dir="ltr">19M</span>
+            <span class="chap-title">IP MAN 4: The Finale — הקדימון הבינלאומי</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/jckXscMwIOI.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/jckXscMwIOI.jpg" data-title="IP MAN 3 — הטיזר הרשמי הראשון">
+            <span class="chap-time" dir="ltr">17M</span>
+            <span class="chap-title">IP MAN 3 — הטיזר הרשמי הראשון</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/f40JahDi1Uc.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/f40JahDi1Uc.jpg" data-title="IP MAN 4 — הקדימון הקולנועי הרשמי בארה&quot;ב">
+            <span class="chap-time" dir="ltr">11.9M</span>
+            <span class="chap-title">IP MAN 4 — הקדימון הקולנועי הרשמי בארה&quot;ב</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/wUx71EHIVKY.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/wUx71EHIVKY.jpg" data-title="הסצנות הטובות ביותר מ&quot;דרך הדרקון&quot; ב-4K">
+            <span class="chap-time" dir="ltr">6.5M</span>
+            <span class="chap-title">הסצנות הטובות ביותר מ&quot;דרך הדרקון&quot; ב-4K</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/z2o-ea63QuA.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/z2o-ea63QuA.jpg" data-title="קרב הנונצ&#x27;קות — החליפה הצהובה מ&quot;משחק המוות&quot;">
+            <span class="chap-time" dir="ltr">3.9M</span>
+            <span class="chap-title">קרב הנונצ&#x27;קות — החליפה הצהובה מ&quot;משחק המוות&quot;</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/qS8K7fX48kI.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/qS8K7fX48kI.jpg" data-title="Enter The Dragon — תצוגה מקדימה מורחבת ב-4K">
+            <span class="chap-time" dir="ltr">2.4M</span>
+            <span class="chap-title">Enter The Dragon — תצוגה מקדימה מורחבת ב-4K</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/E5-cEDaonYM.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/E5-cEDaonYM.jpg" data-title="Enter The Dragon — הקרב עם שומרי הארמון">
+            <span class="chap-time" dir="ltr">1.3M</span>
+            <span class="chap-title">Enter The Dragon — הקרב עם שומרי הארמון</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/gbetnNRZROQ.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/gbetnNRZROQ.jpg" data-title="ג&#x27;קי צ&#x27;אן מדבר על העבודה עם ברוס לי">
+            <span class="chap-time" dir="ltr">535K</span>
+            <span class="chap-title">ג&#x27;קי צ&#x27;אן מדבר על העבודה עם ברוס לי</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/9sv4EKsOyNw.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/9sv4EKsOyNw.jpg" data-title="ג&#x27;ט לי — מה שלמדתי מ&quot;אגדת ההיגרוף&quot;">
+            <span class="chap-time" dir="ltr">54K</span>
+            <span class="chap-title">ג&#x27;ט לי — מה שלמדתי מ&quot;אגדת ההיגרוף&quot;</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+          <li><button type="button" class="chap clip-item" data-src="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/zuY3dmg4ono.mp4" data-poster="https://github.com/shlomoraviv/youtube-downloader/releases/download/more1/zuY3dmg4ono.jpg" data-title="Be Water — הקדימון הרשמי של הדוקומנטרי">
+            <span class="chap-time" dir="ltr">2020</span>
+            <span class="chap-title">Be Water — הקדימון הרשמי של הדוקומנטרי</span>
+            <span class="chap-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+          </button></li>
+        </ol>
       </section>
 
 
@@ -456,6 +548,45 @@
         if (source) source.addEventListener('error', function () {
           var f = document.getElementById('fallback');
           if (f) f.classList.add('show');
+        });
+      })();
+    </script>
+
+    <script>
+      (function () {
+        var v = document.getElementById('clipPlayer');
+        if (!v) return;
+        var items = Array.prototype.slice.call(document.querySelectorAll('.clip-item'));
+        var now = document.getElementById('clipNow');
+        var dl = document.getElementById('clipDl');
+        var src = document.getElementById('clipSource');
+        function pick(btn, play) {
+          items.forEach(function (b) {
+            var on = b === btn;
+            b.classList.toggle('active', on);
+            if (on) b.setAttribute('aria-current', 'true');
+            else b.removeAttribute('aria-current');
+          });
+          var url = btn.getAttribute('data-src');
+          var poster = btn.getAttribute('data-poster');
+          if (src) src.src = url; else v.src = url;
+          if (poster) v.setAttribute('poster', poster);
+          now.textContent = btn.getAttribute('data-title');
+          dl.href = url;
+          v.load();
+          if (play) {
+            var p = v.play();
+            if (p && p.catch) p.catch(function () {});
+          }
+        }
+        items.forEach(function (b) {
+          b.addEventListener('click', function () {
+            pick(b, true);
+            v.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+        });
+        v.addEventListener('error', function () {
+          now.textContent = 'לא ניתן לטעון את הסרטון כרגע — נסו לרענן או להוריד אותו.';
         });
       })();
     </script>
