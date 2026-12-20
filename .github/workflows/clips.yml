@@ -1,0 +1,126 @@
+name: download clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: video ids separated by spaces
+        required: true
+        default: "3zRsgsUWYks NlTyJhbTxxo oCBGTCNJW2g jckXscMwIOI f40JahDi1Uc wUx71EHIVKY z2o-ea63QuA qS8K7fX48kI E5-cEDaonYM gbetnNRZROQ 9sv4EKsOyNw zuY3dmg4ono"
+      tag:
+        description: release tag
+        required: false
+        default: "more1"
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.p.outputs.ids }}
+    steps:
+      - id: p
+        run: |
+          node -e '
+            const ids = (process.env.IN || "").trim().split(/\s+/).filter(Boolean);
+            console.log("ids=" + JSON.stringify(ids));
+          ' >> "$GITHUB_OUTPUT"
+        env:
+          IN: ${{ inputs.ids }}
+
+  fetch:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        id: ${{ fromJSON(needs.plan.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
+          yt-dlp --version
+      - name: pot server
+        run: |
+          git clone --quiet --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider /tmp/bg
+          cd /tmp/bg/server
+          npm i --silent
+          npx tsc
+          nohup node /tmp/bg/server/build/main.js --port 4416 > /tmp/bg.log 2>&1 &
+          sleep 6
+          curl -s -m 10 http://127.0.0.1:4416/ping && echo " <- pot ready"
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: fetch
+        run: bash .ci/fetch.sh "${{ matrix.id }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip-${{ matrix.id }}
+          path: /tmp/film/out/*.mp4
+          if-no-files-found: warn
+
+  publish:
+    needs: [plan, fetch]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/clips/raw
+          merge-multiple: true
+        continue-on-error: true
+      - name: prepare
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/clips/out
+          ls -lh /tmp/clips/raw 2>/dev/null || true
+          for f in /tmp/clips/raw/*.mp4; do
+            [ -s "$f" ] || continue
+            base=$(basename "$f" .mp4)
+            ffmpeg -y -v error -ss 2 -i "$f" -frames:v 1 -q:v 4 "/tmp/clips/out/$base.jpg" || true
+            ffmpeg -y -v error -i "$f" -c copy -movflags +faststart "/tmp/clips/out/$base.mp4" || cp "$f" "/tmp/clips/out/$base.mp4"
+          done
+          ls -lh /tmp/clips/out
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -uo pipefail
+          tag="${TAG:-more1}"
+          shopt -s nullglob
+          files=(/tmp/clips/out/*.mp4 /tmp/clips/out/*.jpg)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no clips downloaded"
+            exit 1
+          fi
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" "${files[@]}" \
+            --title "עוד סרטונים נצפים — ברוס לי ואומנויות לחימה" \
+            --notes "סרטונים קצרים שהורדו לצפייה ישירה בעמוד: https://shlomoraviv.github.io/youtube-downloader/bruce.html#clips"
