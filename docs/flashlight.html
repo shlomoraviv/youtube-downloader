@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>פנס LED לאופנוע — סרטון המוצר · רביב דיגיטל</title>
+    <meta name="description" content="הסרטון שמוצג בעמוד המוצר של פנס LED לאופנוע — צפייה ישירה והורדה, בלי לעבור לאף אתר חסום." />
+    <meta name="theme-color" content="#070a14" />
+    <meta name="color-scheme" content="dark" />
+    <style>
+      :root {
+        --bg: #070a14;
+        --panel: rgba(17, 24, 44, 0.78);
+        --panel-2: rgba(12, 18, 34, 0.72);
+        --line: rgba(255, 255, 255, 0.09);
+        --text: #eef2ff;
+        --muted: #a9b4d0;
+        --gold: #f5c451;
+        --gold-2: #ffb224;
+        --red: #e63946;
+        --radius: 22px;
+        --shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Rubik", "Heebo", "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+      .orbs { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+      .orbs::before, .orbs::after {
+        content: ""; position: absolute; width: 52vw; height: 52vw; min-width: 340px; min-height: 340px;
+        border-radius: 50%; filter: blur(90px); opacity: 0.5;
+      }
+      .orbs::before { background: radial-gradient(circle, rgba(230, 57, 70, 0.5), transparent 62%); top: -18%; right: -12%; }
+      .orbs::after { background: radial-gradient(circle, rgba(245, 196, 81, 0.38), transparent 62%); bottom: -22%; left: -14%; }
+      a { color: inherit; }
+      :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+      .wrap { width: min(760px, 100% - 28px); margin-inline: auto; }
+      header.top {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 18px 0 6px;
+      }
+      .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+      .mark {
+        display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px;
+        background: linear-gradient(145deg, var(--gold), var(--gold-2)); color: #1b1200;
+        font-weight: 900; font-size: 19px; letter-spacing: 1px;
+        box-shadow: 0 10px 26px rgba(245, 196, 81, 0.32);
+      }
+      .brand strong { display: block; font-size: 16px; letter-spacing: 0.2px; }
+      .brand small { display: block; color: var(--muted); font-size: 12px; }
+      .back-link {
+        color: var(--muted); text-decoration: none; font-size: 14px; border: 1px solid var(--line);
+        background: var(--panel-2); padding: 8px 14px; border-radius: 999px; transition: 0.18s;
+      }
+      .back-link:hover { color: var(--text); border-color: rgba(245, 196, 81, 0.5); }
+
+      main { padding: 22px 0 56px; }
+      .eyebrow {
+        display: inline-flex; align-items: center; gap: 8px; margin: 0 0 12px;
+        color: var(--gold); font-size: 13px; font-weight: 700; letter-spacing: 0.3px;
+        background: rgba(245, 196, 81, 0.08); border: 1px solid rgba(245, 196, 81, 0.25);
+        padding: 6px 12px; border-radius: 999px;
+      }
+      h1 {
+        margin: 0 0 8px; font-size: clamp(24px, 6vw, 34px); line-height: 1.2; letter-spacing: -0.2px;
+      }
+      h1 span {
+        display: block; font-size: 0.62em; font-weight: 600; color: var(--muted); margin-top: 6px;
+        letter-spacing: 0;
+      }
+      .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+      .chip {
+        font-size: 12.5px; color: var(--muted); background: var(--panel-2);
+        border: 1px solid var(--line); padding: 5px 11px; border-radius: 999px;
+      }
+      .card {
+        background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+        box-shadow: var(--shadow); padding: 12px; backdrop-filter: blur(14px);
+      }
+      .player { position: relative; border-radius: 16px; overflow: hidden; background: #000; }
+      video {
+        display: block; width: 100%; max-height: 68vh; aspect-ratio: 3 / 4;
+        background: #000; object-fit: contain;
+      }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 46px; padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 15px;
+        text-decoration: none; transition: transform 0.12s, box-shadow 0.18s, border-color 0.18s;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn.main {
+        background: linear-gradient(145deg, var(--gold), var(--gold-2)); color: #1b1200;
+        box-shadow: 0 12px 28px rgba(245, 196, 81, 0.28);
+      }
+      .btn.ghost {
+        color: var(--text); border: 1px solid var(--line); background: var(--panel-2);
+      }
+      .btn.ghost:hover { border-color: rgba(245, 196, 81, 0.5); }
+      .note { margin: 16px 2px 0; color: var(--muted); font-size: 13.5px; }
+      .note strong { color: var(--text); }
+      footer { padding: 16px 0 34px; color: var(--muted); font-size: 12.5px; text-align: center; }
+      @media (max-width: 420px) {
+        .actions .btn { flex: 1 1 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="orbs" aria-hidden="true"></div>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="./" aria-label="רביב דיגיטל — דף הבית">
+          <span class="mark">RD</span>
+          <span>
+            <strong>רביב דיגיטל</strong>
+            <small>מוריד יוטיוב</small>
+          </span>
+        </a>
+        <a class="back-link" href="./">← לדף הבית</a>
+      </header>
+
+      <main>
+        <p class="eyebrow">סרטון מוצר · AliExpress</p>
+        <h1>
+          פנס LED לאופנוע — סרטון המוצר
+          <span>Motorcycle Headlight 8/12/16 LED Driving Lights</span>
+        </h1>
+
+        <div class="meta">
+          <span class="chip">15 שניות</span>
+          <span class="chip">720 × 960</span>
+          <span class="chip">2.7MB</span>
+          <span class="chip">H.264 + AAC</span>
+        </div>
+
+        <div class="card">
+          <div class="player">
+            <video controls playsinline preload="metadata" poster="flashlight.jpg" aria-label="סרטון המוצר — פנס LED לאופנוע">
+              <source src="flashlight.mp4" type="video/mp4" />
+              הדפדפן שלך אינו תומך בנגן וידאו. אפשר להוריד את הסרטון ישירות מהכפתור למטה.
+            </video>
+          </div>
+          <div class="actions">
+            <a class="btn main" href="flashlight.mp4" download="flashlight.mp4">⬇ הורדת הסרטון</a>
+            <a class="btn ghost" href="./">חזרה לכלים</a>
+          </div>
+          <p class="note">
+            <strong>זהו בדיוק הסרטון</strong> שמוצג בעמוד המוצר בחנות — הוא נשמר כאן ומוגש ישירות מכאן, כך שאפשר לצפות בו ולהוריד אותו גם מאחורי סינון.
+          </p>
+        </div>
+      </main>
+
+      <footer>רביב דיגיטל · צפייה ישירה, בלי הרשמה ובלי פרסומות</footer>
+    </div>
+  </body>
+</html>
