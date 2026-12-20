@@ -166,7 +166,6 @@ function rangeOf(header, total) {
  */
 const REPO = 'shlomoraviv/youtube-downloader';
 const ORDER_WORKFLOW = 'order.yml';
-const ORDER_HEIGHTS = [144, 240, 360, 480, 720, 1080];
 
 function fromSite(request) {
   const origin = request.headers.get('origin') ?? '';
@@ -286,7 +285,9 @@ async function handleOrder(url, env, request) {
   if (!id) return json({ ok: false, error: 'לא זוהה קישור ליוטיוב' }, 400);
   const kind = url.searchParams.get('kind') === 'audio' ? 'audio' : 'video';
   const asked = Number(url.searchParams.get('height') ?? 480) || 480;
-  const height = kind === 'audio' ? 0 : (ORDER_HEIGHTS.filter((item) => item <= asked).at(-1) ?? 144);
+  // Heights are not always round numbers (vertical videos offer 256p or 640p),
+  // so the number the page asked for is kept as it is.
+  const height = kind === 'audio' ? 0 : Math.max(144, Math.min(2160, Math.round(asked)));
   const order = kind === 'audio' ? `${id}-audio` : `${id}-${height}`;
   const state = await orderState(env, order, true, id, height, kind);
   return json(state);

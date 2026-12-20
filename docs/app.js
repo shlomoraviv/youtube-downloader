@@ -346,8 +346,14 @@
 
   /** The sizes and labels of every picture-only quality, best first. */
   function videoOptions(data) {
-    var list = (data.options && data.options.video) || [];
-    if (!list.length && data.files.video) list = [data.files.video];
+    var raw = (data.options && data.options.video) || [];
+    if (!raw.length && data.files.video) raw = [data.files.video];
+    // Only the files that open in every player matter now: the cloud builds
+    // the download as H.264 + AAC anyway, and AV1/VP9 would only confuse.
+    var playable = raw.filter(function (file) {
+      return playsEverywhere(file);
+    });
+    var list = playable.length ? playable : raw;
     return list.map(function (file) {
       var twin =
         data.files.video && file.itag === data.files.video.itag ? data.files.video.bytes : file.bytes;
@@ -698,8 +704,9 @@
    * the sound, joins them into one MP4 and uploads the result. The page polls
    * the Worker until the file is ready and then downloads it from GitHub.
    */
-  async function startOrder(id, kind, height, button) {
+  async function startOrder(id, requestedKind, height, button) {
     if (!id) return;
+    var kind = requestedKind === "audio" ? "audio" : "video";
     var key = fileKey(kind, height);
     if (readyFiles[key]) {
       triggerDownload(readyFiles[key].url, readyFiles[key].name);
@@ -901,7 +908,20 @@
     }
     errorCard.hidden = true;
     forceDl.hidden = true;
-    startOrder(id, "video", 480, forceDl);
+    // בלי נתוני הכותרת אפשר בכל זאת להציג את כרטיס ההורדה ולבנות את הקובץ.
+    readyFiles = {};
+    chosenVideo = null;
+    current = {
+      id: id,
+      title: "סרטון מיוטיוב",
+      author: "",
+      seconds: 0,
+      files: {},
+      options: { plain: [], video: [], audio: [] },
+    };
+    renderResult(current, false);
+    var button = downloads.querySelector('[data-kind="plain"]');
+    startOrder(id, "video", 480, button);
   });
 
   errorClose.addEventListener("click", function () {
