@@ -270,6 +270,77 @@ async function orderState(env, order, start, id, height, kind) {
   return { ok: true, state: 'queued', order };
 }
 
+function servedState(state, origin) {
+  if (state?.state === 'done' && state.url) {
+    return {
+      ...state,
+      url: `${origin}/api/order-file?order=${encodeURIComponent(state.order)}`,
+    };
+  }
+  return state;
+}
+
+function cleanDownloadName(input, fallback) {
+  const clean = String(input ?? '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return clean ? clean.slice(0, 140) : fallback;
+}
+
+/**
+ * Hands a finished cloud build over from this Worker's own host, so the page
+ * never has to go to github.com or release-assets.githubusercontent.com —
+ * hosts a kosher filter can block or replace just like YouTube's. The GitHub
+ * asset is streamed through as it is, ranges included.
+ */
+async function orderDownload(url, env, request) {
+  const order = String(url.searchParams.get('order') ?? '');
+  if (!/^[A-Za-z0-9_-]{13,40}$/.test(order)) {
+    return json({ ok: false, error: 'מזהה הזמנה לא תקין' }, 400);
+  }
+  const file = await releaseFile(env, order);
+  if (!file) return json({ ok: false, error: 'הקובץ עוד לא מוכן' }, 404);
+
+  const range = request.headers.get('range');
+  const upstream = await fetch(file.url, {
+    method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+    headers: range ? { range } : {},
+    redirect: 'follow',
+  }).catch(() => null);
+  if (!upstream || (upstream.status !== 200 && upstream.status !== 206)) {
+    return json(
+      { ok: false, error: 'הקובץ לא זמין כרגע', detail: `GitHub ${upstream?.status ?? 'network'}` },
+      502,
+    );
+  }
+
+  const suffix = (/\.[A-Za-z0-9]+$/.exec(file.name) ?? ['.mp4'])[0];
+  const wanted = cleanDownloadName(url.searchParams.get('name'), '');
+  const name = wanted
+    ? wanted.toLowerCase().endsWith(suffix.toLowerCase())
+      ? wanted
+      : `${wanted}${suffix}`
+    : file.name;
+
+  const headers = new Headers({
+    'content-type': 'application/octet-stream',
+    'accept-ranges': 'bytes',
+    'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'cache-control': 'no-store',
+    ...CORS,
+  });
+  const length = upstream.headers.get('content-length');
+  if (length) headers.set('content-length', length);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) headers.set('content-range', contentRange);
+
+  return new Response(request.method === 'HEAD' ? null : upstream.body, {
+    status: upstream.status,
+    headers,
+  });
+}
+
 async function handleOrder(url, env, request) {
   if (!fromSite(request)) return json({ ok: false, error: 'גישה נדחתה' }, 403);
 
@@ -278,7 +349,7 @@ async function handleOrder(url, env, request) {
     if (!/^[A-Za-z0-9_-]{13,40}$/.test(order)) {
       return json({ ok: false, error: 'מזהה הזמנה לא תקין' }, 400);
     }
-    return json(await orderState(env, order, false));
+    return json(servedState(await orderState(env, order, false), url.origin));
   }
 
   const id = videoId(url.searchParams.get('v') ?? url.searchParams.get('id') ?? '');
@@ -290,7 +361,7 @@ async function handleOrder(url, env, request) {
   const height = kind === 'audio' ? 0 : Math.max(144, Math.min(2160, Math.round(asked)));
   const order = kind === 'audio' ? `${id}-audio` : `${id}-${height}`;
   const state = await orderState(env, order, true, id, height, kind);
-  return json(state);
+  return json(servedState(state, url.origin));
 }
 
 export default {
@@ -300,6 +371,10 @@ export default {
 
     if (url.pathname === '/api/order' || url.pathname === '/api/order-status') {
       return handleOrder(url, env, request);
+    }
+
+    if (url.pathname === '/api/order-file') {
+      return orderDownload(url, env, request);
     }
 
     if (url.pathname === '/' || url.pathname === '/health') {

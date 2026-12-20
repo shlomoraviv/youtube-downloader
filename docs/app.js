@@ -251,15 +251,27 @@
   function ask(url, options) {
     var controller = new AbortController();
     pending = controller;
+    var wait = (options && options.timeout) || TIMEOUT;
     var timer = setTimeout(function () {
       controller.abort();
-    }, TIMEOUT);
+    }, wait);
     var settings = { signal: controller.signal, cache: "no-store", mode: "cors" };
     if (options && options.headers) settings.headers = options.headers;
     return fetch(API + url, settings).finally(function () {
       clearTimeout(timer);
       if (pending === controller) pending = null;
     });
+  }
+
+  function friendlyError(err) {
+    var raw = String((err && err.message) || err || "");
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(raw)) {
+      return "החיבור לשרת נקטע. בדקו את הרשת ונסו שוב — הקובץ ממשיך להיבנות בענן.";
+    }
+    if (err && err.name === "AbortError") {
+      return "השרת לא ענה בזמן. נסו שוב בעוד רגע.";
+    }
+    return raw;
   }
 
   async function fetchInfo(id) {
@@ -648,15 +660,23 @@
     return new Promise(function (resolve, reject) {
       var started = Date.now();
       var epoch = orderEpoch;
-      function tick() {
+      var misses = 0;
+
+      function again(delay) {
         if (epoch !== orderEpoch) return reject({ cancelled: true });
         if (Date.now() - started > 20 * 60 * 1000) {
           return reject(new Error("ההורדה התארכה מדי — נסו שוב מאוחר יותר."));
         }
-        ask("/api/order-status?order=" + encodeURIComponent(order))
+        setTimeout(tick, delay);
+      }
+
+      function tick() {
+        if (epoch !== orderEpoch) return reject({ cancelled: true });
+        ask("/api/order-status?order=" + encodeURIComponent(order), { timeout: 25000 })
           .then(readBody)
           .then(function (body) {
             if (epoch !== orderEpoch) return reject({ cancelled: true });
+            misses = 0;
             if (!body.ok) {
               return reject(new Error([body.error, body.detail].filter(Boolean).join(" · ")));
             }
@@ -670,30 +690,54 @@
                 ? "מורידים ומאחדים את הקול והתמונה בענן… (" + elapsed + " שנ׳)"
                 : "ההורדה ממתינה בתור בענן… (" + elapsed + " שנ׳)",
             );
-            setTimeout(tick, 3500);
+            again(2500);
           })
           .catch(function (err) {
             if (err && err.cancelled) return reject(err);
-            reject(err);
+            if (epoch !== orderEpoch) return reject({ cancelled: true });
+            misses += 1;
+            // A single dropped request behind a filter should not throw away
+            // a cloud build that is already running.
+            if (misses > 6) return reject(err);
+            status("החיבור לשרת נקטע — מנסים שוב (" + misses + ")…");
+            again(2000);
           });
       }
       tick();
     });
   }
 
+  function downloadName(original) {
+    var name = String(original || "");
+    var ext = /\.m4a$/i.test(name) ? ".m4a" : /\.webm$/i.test(name) ? ".webm" : ".mp4";
+    var base = current ? [current.title, current.author].filter(Boolean).join(" - ") : "";
+    base = String(base || "")
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+      .slice(0, 90);
+    return (base || "youtube") + ext;
+  }
+
+  function namedUrl(url, name) {
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "name=" + encodeURIComponent(name);
+  }
+
   function finishOrder(body, key) {
+    var name = downloadName(body.name);
+    var url = namedUrl(body.url, name);
     readyFiles[key] = {
-      url: body.url,
-      name: body.name || "",
+      url: url,
+      name: name,
       bytes: Number(body.bytes) || 0,
     };
     statusEl.textContent = "הקובץ מוכן — ההורדה מתחילה עכשיו. ";
     var link = document.createElement("a");
-    link.href = body.url;
+    link.href = url;
     link.className = "status-link";
     link.textContent = "אם היא לא התחילה, לחצו כאן";
     statusEl.appendChild(link);
-    triggerDownload(body.url, body.name);
+    triggerDownload(url, name);
     lastRetry = null;
     if (current) paintDownloads(current);
     else resetDownloads();
@@ -728,15 +772,36 @@
     );
 
     try {
-      var answer = await ask(
+      var orderUrl =
         "/api/order?v=" +
-          encodeURIComponent(id) +
-          "&height=" +
-          encodeURIComponent(height) +
-          "&kind=" +
-          encodeURIComponent(kind),
-      );
-      var body = await readBody(answer);
+        encodeURIComponent(id) +
+        "&height=" +
+        encodeURIComponent(height) +
+        "&kind=" +
+        encodeURIComponent(kind);
+      var body = null;
+      var lastError = null;
+      // Dispatch is idempotent for the same order key, so asking again after a
+      // dropped connection only waits on the same cloud build.
+      for (var attempt = 0; attempt < 3 && !body; attempt += 1) {
+        if (epoch !== orderEpoch) return;
+        try {
+          var answer = await ask(orderUrl, { timeout: 25000 });
+          body = await readBody(answer);
+        } catch (err) {
+          if (err && (err.cancelled || err.name === "AbortError")) {
+            // An aborted try is worth one more ask; a cancelled order is not.
+            if (epoch !== orderEpoch) return;
+          }
+          lastError = err;
+          if (attempt < 2) {
+            await new Promise(function (done) {
+              setTimeout(done, 1200 * (attempt + 1));
+            });
+          }
+        }
+      }
+      if (!body) throw lastError || new Error("לא הצלחתי לפנות לשרת");
       if (!body.ok) throw new Error([body.error, body.detail].filter(Boolean).join(" · "));
       if (epoch !== orderEpoch) return;
       if (body.state === "done") {
@@ -763,7 +828,7 @@
       showError(
         "ההורדה בענן לא הצליחה",
         "נסו שוב בעוד רגע או בחרו איכות אחרת — כל ניסיון פותח הורדה חדשה בענן.",
-        String((err && err.message) || err || ""),
+        friendlyError(err),
       );
     }
   }
