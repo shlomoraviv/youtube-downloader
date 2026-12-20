@@ -1,0 +1,83 @@
+name: ae probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      item:
+        description: aliexpress item id
+        required: true
+        default: "1005005680422056"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: fetch
+        env:
+          ITEM: ${{ inputs.item }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/ae
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+          UA2='Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
+          for host in he.aliexpress.com www.aliexpress.com m.aliexpress.com; do
+            for mode in direct proxy; do
+              out="/tmp/ae/$host.$mode.html"
+              if [ "$mode" = proxy ]; then PX="-x socks5://127.0.0.1:40000"; else PX=""; fi
+              if [ "$host" = m.aliexpress.com ]; then AG="$UA2"; else AG="$UA"; fi
+              echo "=== $host $mode ==="
+              curl -sL $PX --compressed --max-time 45 -A "$AG" -H 'Accept-Language: he-IL,he;q=0.9,en;q=0.8' \
+                "https://$host/item/$ITEM.html" -o "$out" \
+                -w "http=%{http_code} size=%{size_download} final=%{url_effective}\n" || true
+            done
+          done
+          echo '--- sizes ---'
+          ls -l /tmp/ae
+          for f in /tmp/ae/*.html; do
+            echo "##### $f"
+            grep -o '<title>[^<]*' "$f" | head -1 || true
+            python3 - "$f" <<'PY'
+          import re, sys, html, urllib.parse
+          p = sys.argv[1]
+          try:
+              t = open(p, 'r', errors='ignore').read()
+          except Exception as e:
+              print('read err', e); sys.exit(0)
+          t = html.unescape(t).replace('\\u002F', '/').replace('\\/', '/')
+          pats = [
+              r'https?://[^"\'\s<>]+\.(?:mp4|m3u8|webm)(?:\?[^"\'\s<>]*)?',
+              r'https?:\\?/\\?/[^"\'\s<>]+\.(?:mp4|m3u8|webm)',
+              r'"(?:videoUrl|video_url|videoId|video_id|playUrl|play_url|mainVideo|videoUrlH265|videoUrlH264)"\s*:\s*"[^"]{0,400}"',
+              r'video\.aliexpress-media\.com[^"\'\s<>]{0,300}',
+              r'cloud\.video\.taobao\.com[^"\'\s<>]{0,300}',
+          ]
+          hits = []
+          for pat in pats:
+              for m in re.findall(pat, t):
+                  if m not in hits:
+                      hits.append(m)
+          print('hits', len(hits))
+          for h in hits[:40]:
+              print(h[:500])
+          for k in ['playAddress', 'videoUrl', 'video_url', 'videoId', 'video_id', 'mainVideo', 'videoUrlH265']:
+              i = t.find(k)
+              if i >= 0:
+                  print('CTX', k, '=>', t[max(0,i-100):i+400].replace('\n',' ')[:500])
+          PY
+          done
