@@ -50,3 +50,9 @@ jobs:
           P=""
           [ "$PROXY" = "1" ] && P="socks5://127.0.0.1:40000"
           python3 .ci/ae_probe.py "$ITEM" "$US" "$P"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ae-pages
+          path: /tmp/ae_pages
+          if-no-files-found: warn
