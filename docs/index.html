@@ -170,22 +170,6 @@
               </span>
             </button>
 
-            <button type="button" class="dl" data-kind="video">
-              <span class="dl-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                  <rect x="3" y="6" width="13" height="12" rx="2.5" />
-                  <path d="M16 11l5-2.5v7L16 13" />
-                </svg>
-              </span>
-              <span class="dl-text">
-                <span class="dl-name">וידאו באיכות גבוהה</span>
-                <span class="dl-sub" data-sub="video"></span>
-              </span>
-              <span class="dl-arrow" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false"><path d="M14 6l-6 6 6 6" /></svg>
-              </span>
-            </button>
-
             <button type="button" class="dl" data-kind="audio">
               <span class="dl-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" focusable="false">
@@ -208,21 +192,18 @@
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M12 8v5" /><path d="M12 16.5v.5" /><circle cx="12" cy="12" r="9" />
             </svg>
-            <span id="splitNoteText">
-              לסרטון הזה יוטיוב לא מוסרת קובץ אחד עם קול. הורידו את הווידאו ואת השמע,
-              ואז חברו ביניהם.
-            </span>
+            <span id="splitNoteText"></span>
           </p>
 
           <p class="status" id="status" role="status"></p>
 
           <details class="note">
-            <summary>למה הווידאו באיכות גבוהה מגיע בלי שמע?</summary>
+            <summary>איך ההורדה עובדת עכשיו?</summary>
             <p>
-              יוטיוב שומרת את התמונה באיכות הגבוהה בנפרד מהקול, ולכן השרת מוסר שני קבצים.
-              מורידים את הווידאו ואת השמע, ומחברים ביניהם בתוכנת עריכה או ב־<bdi>ffmpeg</bdi>
-              (למשל <bdi>ffmpeg -i video.mp4 -i audio.m4a -c copy out.mp4</bdi>).
-              מי שרוצה קובץ אחד מוכן — שיבחר "וידאו עם קול".
+              כשלוחצים על <bdi>וידאו עם קול</bdi>, השרת מוריד את התמונה והקול בענן, מאחד אותם
+              לקובץ <bdi>MP4</bdi> אחד עם קול ומעלה אותו. ההכנה לוקחת בדרך כלל דקה עד ארבע,
+              והעמוד מציג את ההתקדמות. כשהקובץ מוכן הוא יורד מיד, ואפשר ללחוץ שוב על הכפתור
+              כדי להוריד אותו שנית. שמע בלבד עובד באותה דרך.
             </p>
           </details>
 
@@ -255,6 +236,7 @@
             </details>
             <div class="error-actions">
               <button type="button" class="retry" id="retry">נסה שוב</button>
+              <button type="button" class="retry" id="forceDl" hidden>הורד בכל זאת עם קול</button>
               <button type="button" class="ghost" id="errorClose">סגור</button>
             </div>
           </div>
@@ -285,8 +267,8 @@
               <path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z" />
             </svg>
           </span>
-          <h3>מהיר, בלי המתנה מיותרת</h3>
-          <p>ההורדה מתחברת לדפדפן שכבר פתוח בענן, כך שהקובץ מתחיל לרדת בשנייה.</p>
+          <h3>קובץ אחד עם קול</h3>
+          <p>הענן מוריד את התמונה והקול, מאחד אותם ל־MP4 אחד עם קול ומגיש אותו להורדה — בלי צורך בתוכנות עריכה.</p>
         </div>
         <div class="perk">
           <span class="perk-icon" aria-hidden="true">
@@ -308,6 +290,6 @@
       </div>
     </footer>
 
-    <script src="app.js?v=4" defer></script>
+    <script src="app.js?v=5" defer></script>
   </body>
 </html>

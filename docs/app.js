@@ -50,6 +50,7 @@
   var errorDetail = $("errorDetail");
   var retryBtn = $("retry");
   var errorClose = $("errorClose");
+  var forceDl = $("forceDl");
   var historyBox = $("history");
   var historyList = $("historyList");
   var historyClear = $("historyClear");
@@ -59,6 +60,9 @@
   var lastQuery = "";
   var pending = null;
   var stepTimers = [];
+  var readyFiles = {};
+  var orderEpoch = 0;
+  var lastRetry = null;
 
   /* ── עזרים ─────────────────────────────────────────────── */
 
@@ -370,7 +374,17 @@
     var wanted = chosenVideo && list.some(function (item) {
       return item.itag === chosenVideo.itag;
     });
-    if (!wanted) chosenVideo = list[0];
+    if (!wanted) {
+      // ברירת מחדל: האיכות הגבוהה שקטנה מ־480p — קבצים קטנים יורדים מהר.
+      chosenVideo = null;
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i].height && list[i].height <= 480) {
+          chosenVideo = list[i];
+          break;
+        }
+      }
+      if (!chosenVideo) chosenVideo = list[0];
+    }
 
     list.forEach(function (option) {
       var button = document.createElement("button");
@@ -390,6 +404,7 @@
       button.append(label, size);
 
       button.addEventListener("click", function () {
+        if (button.disabled) return;
         chosenVideo = option;
         [].forEach.call(qualityList.children, function (node) {
           node.setAttribute("aria-checked", node === button ? "true" : "false");
@@ -401,83 +416,85 @@
     });
   }
 
+  function orderHeight() {
+    var height = chosenVideo && Number(chosenVideo.height);
+    return height && height > 0 ? height : 480;
+  }
+
+  function fileKey(kind, height) {
+    return kind === "audio" ? "audio" : "video-" + height;
+  }
+
+  function triggerDownload(url, name) {
+    var anchor = document.createElement("a");
+    anchor.href = url;
+    if (name) anchor.download = name;
+    anchor.rel = "noopener";
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    setTimeout(function () {
+      anchor.remove();
+    }, 60000);
+  }
+
   function paintDownloads(data) {
-    var plain = data.files.plain;
     var audio = data.files.audio;
     var video = chosenVideo || data.files.video;
+    var height = orderHeight();
+    var readyVideo = readyFiles[fileKey("video", height)];
+    var readyAudio = readyFiles.audio;
+    var estimate = (video ? Number(video.bytes) || 0 : 0) + (audio ? Number(audio.bytes) || 0 : 0);
 
     var plan = {
-      plain: plain
-        ? {
-            on: true,
-            sub: join(["עם קול", qualityOf(plain), bytes(plain.bytes), extOf(plain)]),
-          }
-        : { on: false, sub: "יוטיוב לא מוסרת לסרטון הזה קובץ אחד עם קול" },
-      video: video
-        ? {
+      plain: readyVideo
+        ? { on: true, ready: true, sub: join(["✓ מוכן", bytes(readyVideo.bytes), "MP4", "לחצו להורדה"]) }
+        : {
             on: true,
             sub: join([
-              "בלי קול",
-              qualityOf(video),
-              bytes(video.bytes),
-              extOf(video),
-              codecName(video),
+              "עם קול",
+              video ? qualityOf(video) : height + "p",
+              estimate ? "≈ " + bytes(estimate) : "",
+              "MP4",
+              "נבנה בענן",
             ]),
-          }
-        : { on: false, sub: "לא נמצאה גרסת וידאו נפרדת" },
-      audio: audio
-        ? {
-            on: true,
-            sub: join(["קול בלבד", qualityOf(audio), bytes(audio.bytes), extOf(audio), codecName(audio)]),
-          }
-        : { on: false, sub: "לא נמצאה גרסת שמע" },
+          },
+      audio: readyAudio
+        ? { on: true, ready: true, sub: join(["✓ מוכן", bytes(readyAudio.bytes), "M4A", "לחצו להורדה"]) }
+        : audio
+          ? { on: true, sub: join(["קול בלבד", qualityOf(audio), bytes(audio.bytes), "M4A", "נבנה בענן"]) }
+          : { on: false, sub: "לא נמצאה גרסת שמע" },
     };
 
-    ["plain", "video", "audio"].forEach(function (kind) {
+    ["plain", "audio"].forEach(function (kind) {
       var button = downloads.querySelector('[data-kind="' + kind + '"]');
       var sub = downloads.querySelector('[data-sub="' + kind + '"]');
       var choice = plan[kind];
       button.classList.remove("busy");
+      button.classList.toggle("ready", Boolean(choice.ready));
       if (!choice.on) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
-        sub.textContent = choice.sub;
       } else {
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        sub.textContent = choice.sub;
       }
+      sub.textContent = choice.sub;
     });
 
-    // The note is also where an unsupported format is admitted, instead of
-    // handing over a file that only some players will open.
-    var notes = [];
-    if (!plain) {
-      notes.push(
-        "לסרטון הזה יוטיוב לא מוסרת קובץ אחד עם קול — הורידו את הווידאו ואת השמע, ואז חברו ביניהם.",
-      );
-    }
-    var rough = [video, plain].filter(function (file) {
-      return file && !playsEverywhere(file);
-    })[0];
-    if (rough) {
-      notes.push(
-        "הקובץ הזה הוא " +
-          codecName(rough) +
-          ", ולא כל נגן יפתח אותו. אם הוא לא נפתח אצלכם — בחרו איכות אחרת מהרשימה.",
-      );
-    }
-    splitNote.hidden = !notes.length;
-    splitNoteText.textContent = notes.join(" ");
-    downloads.querySelector('[data-kind="plain"]').classList.toggle("primary", Boolean(plain));
-    downloads
-      .querySelector('[data-kind="video"]')
-      .classList.toggle("primary", !plain && Boolean(video));
+    [].forEach.call(qualityList.querySelectorAll("button"), function (chip) {
+      chip.disabled = false;
+    });
+
+    splitNote.hidden = true;
+    downloads.querySelector('[data-kind="plain"]').classList.add("primary");
   }
 
   function renderResult(data, cached) {
     current = data;
     chosenVideo = null;
+    lastRetry = null;
+    forceDl.hidden = true;
     titleEl.textContent = data.title || "סרטון מיוטיוב";
     authorEl.textContent = data.author || "יוצר לא ידוע";
     durationEl.textContent = clock(data.seconds);
@@ -594,88 +611,160 @@
 
   /* ── הורדה ─────────────────────────────────────────────── */
 
-  /**
-   * A download is a link with an attachment header, but the server may refuse
-   * the file — YouTube sometimes hands out an address that stops after the
-   * first megabyte. Asking for one byte first means the failure shows up in
-   * the page instead of opening a JSON error in a new tab.
-   */
-  async function startDownload(kind, button) {
-    var file = null;
-    if (current) {
-      if (kind === "video") file = chosenVideo || current.files.video;
-      else file = current.files[kind];
-    }
-    if (!file || !file.url) return;
+  async function readBody(response) {
+    var body = await response.json().catch(function () {
+      return null;
+    });
+    if (!body || typeof body !== "object") throw new Error("HTTP " + response.status);
+    return body;
+  }
 
+  function lockDownloads(active) {
+    [].forEach.call(downloads.querySelectorAll(".dl"), function (node) {
+      if (node !== active) node.disabled = Boolean(active);
+    });
+    [].forEach.call(qualityList.querySelectorAll("button"), function (chip) {
+      chip.disabled = Boolean(active);
+    });
+  }
+
+  function resetDownloads() {
+    [].forEach.call(downloads.querySelectorAll(".dl"), function (node) {
+      node.classList.remove("busy");
+      node.disabled = false;
+    });
+    [].forEach.call(qualityList.querySelectorAll("button"), function (chip) {
+      chip.disabled = false;
+    });
+  }
+
+  function pollOrder(order) {
+    return new Promise(function (resolve, reject) {
+      var started = Date.now();
+      var epoch = orderEpoch;
+      function tick() {
+        if (epoch !== orderEpoch) return reject({ cancelled: true });
+        if (Date.now() - started > 20 * 60 * 1000) {
+          return reject(new Error("ההורדה התארכה מדי — נסו שוב מאוחר יותר."));
+        }
+        ask("/api/order-status?order=" + encodeURIComponent(order))
+          .then(readBody)
+          .then(function (body) {
+            if (epoch !== orderEpoch) return reject({ cancelled: true });
+            if (!body.ok) {
+              return reject(new Error([body.error, body.detail].filter(Boolean).join(" · ")));
+            }
+            if (body.state === "done") return resolve(body);
+            if (body.state === "failed") {
+              return reject(new Error("הפעולה בענן נכשלה. אפשר לנסות שוב."));
+            }
+            var elapsed = Math.round((Date.now() - started) / 1000);
+            status(
+              body.state === "working"
+                ? "מורידים ומאחדים את הקול והתמונה בענן… (" + elapsed + " שנ׳)"
+                : "ההורדה ממתינה בתור בענן… (" + elapsed + " שנ׳)",
+            );
+            setTimeout(tick, 3500);
+          })
+          .catch(function (err) {
+            if (err && err.cancelled) return reject(err);
+            reject(err);
+          });
+      }
+      tick();
+    });
+  }
+
+  function finishOrder(body, key) {
+    readyFiles[key] = {
+      url: body.url,
+      name: body.name || "",
+      bytes: Number(body.bytes) || 0,
+    };
+    statusEl.textContent = "הקובץ מוכן — ההורדה מתחילה עכשיו. ";
+    var link = document.createElement("a");
+    link.href = body.url;
+    link.className = "status-link";
+    link.textContent = "אם היא לא התחילה, לחצו כאן";
+    statusEl.appendChild(link);
+    triggerDownload(body.url, body.name);
+    lastRetry = null;
+    if (current) paintDownloads(current);
+    else resetDownloads();
+  }
+
+  /**
+   * A download is built in the cloud: GitHub Actions fetches the picture and
+   * the sound, joins them into one MP4 and uploads the result. The page polls
+   * the Worker until the file is ready and then downloads it from GitHub.
+   */
+  async function startOrder(id, kind, height, button) {
+    if (!id) return;
+    var key = fileKey(kind, height);
+    if (readyFiles[key]) {
+      triggerDownload(readyFiles[key].url, readyFiles[key].name);
+      status("ההורדה בדרך אליכם.");
+      return;
+    }
+
+    orderEpoch += 1;
+    var epoch = orderEpoch;
+    lastRetry = function () {
+      startOrder(id, kind, height, button);
+    };
+    lockDownloads(button);
     button.classList.add("busy");
-    status("מכינים את הקובץ… זה לוקח שנייה או שתיים.");
-    var controller = new AbortController();
-    var timer = setTimeout(function () {
-      controller.abort();
-    }, TIMEOUT);
+    status(
+      kind === "audio"
+        ? "מורידים את השמע בענן… זה לוקח בין דקה לארבע."
+        : "מורידים את הווידאו והקול בענן ומאחדים אותם… זה לוקח בין דקה לארבע.",
+    );
 
     try {
-      var check = await fetch(file.url, {
-        headers: { Range: "bytes=0-0" },
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!check.ok) {
-        var body = await check.json().catch(function () {
-          return null;
-        });
-        button.classList.remove("busy");
-        status("");
-        var note = body ? [body.error, body.detail].filter(Boolean).join(" · ") : "HTTP " + check.status;
-        showError(
-          "יוטיוב חסמה את הקובץ הזה",
-          "השרת ניסה לקרוא את הקובץ והקריאה נחסמה. נסו שוב, או בחרו איכות אחרת —" +
-            " לרוב הגרסה עם הקול או השמע בלבד עוברות.",
-          note,
-        );
+      var answer = await ask(
+        "/api/order?v=" +
+          encodeURIComponent(id) +
+          "&height=" +
+          encodeURIComponent(height) +
+          "&kind=" +
+          encodeURIComponent(kind),
+      );
+      var body = await readBody(answer);
+      if (!body.ok) throw new Error([body.error, body.detail].filter(Boolean).join(" · "));
+      if (epoch !== orderEpoch) return;
+      if (body.state === "done") {
+        finishOrder(body, key);
         return;
       }
-
-      if (check.body) {
-        check.body.cancel().catch(function () {
-          /* אין מה לעשות עם גוף הבקשה */
-        });
-      }
-
-      // קישור ישיר לקובץ. ה־content-disposition של השרת הופך את הלחיצה להורדה,
-      // והדף נשאר במקומו. הורדה דרך iframe מוסתר נחסמת בחלק מהדפדפנים.
-      var anchor = document.createElement("a");
-      anchor.href = file.url;
-      anchor.rel = "noopener";
-      anchor.style.display = "none";
-      document.body.appendChild(anchor);
-      anchor.click();
-      setTimeout(function () {
-        anchor.remove();
-      }, 60000);
-
-      status("ההורדה בדרך אליכם.");
-      setTimeout(function () {
-        button.classList.remove("busy");
-        status("");
-      }, 3500);
+      status("ההורדה ממתינה בתור בענן…");
+      var done = await pollOrder(body.order);
+      if (epoch !== orderEpoch) return;
+      finishOrder(done, key);
     } catch (err) {
-      clearTimeout(timer);
+      if (err && (err.cancelled || err.name === "AbortError")) return;
+      if (epoch !== orderEpoch) return;
       button.classList.remove("busy");
-      status("");
-      if (err && err.name === "AbortError") {
-        showError(
-          "השרת לא הספיק לענות",
-          "פתיחת הדפדפן בענן התארכה. נסו שוב בעוד רגע.",
-          "הבקשה בוטלה אחרי 100 שניות.",
-        );
-      } else {
-        networkError();
+      lockDownloads(null);
+      if (current) paintDownloads(current);
+      else {
+        resetDownloads();
+        forceDl.hidden = false;
       }
+      lastRetry = function () {
+        startOrder(id, kind, height, button);
+      };
+      showError(
+        "ההורדה בענן לא הצליחה",
+        "נסו שוב בעוד רגע או בחרו איכות אחרת — כל ניסיון פותח הורדה חדשה בענן.",
+        String((err && err.message) || err || ""),
+      );
     }
+  }
+
+  async function startDownload(kind, button) {
+    if (!current) return;
+    var height = kind === "audio" ? 0 : orderHeight();
+    await startOrder(current.id, kind, height, button);
   }
 
   /* ── זרימה ─────────────────────────────────────────────── */
@@ -683,6 +772,10 @@
   async function run(raw) {
     var id = parseId(raw);
     lastQuery = id || String(raw || "");
+    orderEpoch += 1;
+    readyFiles = {};
+    lastRetry = null;
+    forceDl.hidden = true;
 
     if (!id) {
       current = null;
@@ -727,6 +820,9 @@
 
     if (!data) {
       current = null;
+      // זיהוי נכשל (למשל מכסת הדפדפן או חסימה רגעית) — אפשר להזמין הורדה
+      // ישירות בענן, בלי הנתונים המקדימים.
+      forceDl.hidden = false;
       return;
     }
 
@@ -785,8 +881,27 @@
   });
 
   retryBtn.addEventListener("click", function () {
-    if (lastQuery) run(lastQuery);
-    else input.focus();
+    errorCard.hidden = true;
+    if (lastRetry) {
+      var again = lastRetry;
+      lastRetry = null;
+      again();
+    } else if (lastQuery) {
+      run(lastQuery);
+    } else {
+      input.focus();
+    }
+  });
+
+  forceDl.addEventListener("click", function () {
+    var id = parseId(input.value) || parseId(lastQuery);
+    if (!id) {
+      input.focus();
+      return;
+    }
+    errorCard.hidden = true;
+    forceDl.hidden = true;
+    startOrder(id, "video", 480, forceDl);
   });
 
   errorClose.addEventListener("click", function () {
@@ -796,7 +911,7 @@
 
   downloads.addEventListener("click", function (event) {
     var button = event.target.closest(".dl");
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || button.classList.contains("busy")) return;
     startDownload(button.getAttribute("data-kind"), button);
   });
 
