@@ -120,7 +120,10 @@ jobs:
             echo "no clips downloaded"
             exit 1
           fi
-          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$tag" "${files[@]}" \
-            --title "עוד סרטונים נצפים — ברוס לי ואומנויות לחימה" \
-            --notes "סרטונים קצרים שהורדו לצפייה ישירה בעמוד: https://shlomoraviv.github.io/youtube-downloader/bruce.html#clips"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --title "עוד סרטונים נצפים — ברוס לי ואומנויות לחימה" \
+              --notes "סרטונים קצרים שהורדו לצפייה ישירה בעמוד: https://shlomoraviv.github.io/youtube-downloader/bruce.html#clips"
+          fi
