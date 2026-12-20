@@ -1,0 +1,71 @@
+name: ae download
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: video url
+        required: true
+        default: "https://video.aliexpress-media.com/play/u/ae_sg_item/3000906673022/p/1/e/6/t/10301/1100151812550.mp4"
+      tag:
+        description: release tag
+        required: false
+        default: "ae1"
+      name:
+        description: asset base name
+        required: false
+        default: "flashlight"
+
+permissions:
+  contents: write
+
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - name: download
+        env:
+          URL: ${{ inputs.url }}
+          NAME: ${{ inputs.name }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/ae/out
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+          for try in 1 2 3; do
+            echo "try $try"
+            curl -fL --retry 3 --retry-delay 2 --max-time 180 -A "$UA" -e 'https://www.aliexpress.com/' \
+              "$URL" -o "/tmp/ae/out/${NAME}.mp4" -w "http=%{http_code} bytes=%{size_download} speed=%{speed_download}\n" && break
+            sleep 3
+          done
+          ls -l /tmp/ae/out
+          [ -s "/tmp/ae/out/${NAME}.mp4" ] || { echo "download failed"; exit 1; }
+          echo '--- ffprobe ---'
+          ffprobe -v error -show_entries format=duration,size,bit_rate,format_name -show_entries stream=codec_type,codec_name,width,height,r_frame_rate -of default=noprint_wrappers=1 "/tmp/ae/out/${NAME}.mp4"
+          echo '--- faststart ---'
+          ffmpeg -y -v error -i "/tmp/ae/out/${NAME}.mp4" -c copy -movflags +faststart "/tmp/ae/out/${NAME}.fast.mp4" && mv "/tmp/ae/out/${NAME}.fast.mp4" "/tmp/ae/out/${NAME}.mp4"
+          ffmpeg -y -v error -ss 1 -i "/tmp/ae/out/${NAME}.mp4" -frames:v 1 -q:v 3 "/tmp/ae/out/${NAME}.jpg" || true
+          ls -lh /tmp/ae/out
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          NAME: ${{ inputs.name }}
+        run: |
+          set -uo pipefail
+          tag="${TAG:-ae1}"
+          name="${NAME:-flashlight}"
+          files=("/tmp/ae/out/$name.mp4")
+          [ -s "/tmp/ae/out/$name.jpg" ] && files+=("/tmp/ae/out/$name.jpg")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --title "סרטון המוצר — פנס LED לאופנוע (AliExpress)" \
+              --notes "הסרטון שמוצג בעמוד המוצר: https://he.aliexpress.com/item/1005005680422056.html"
+          fi
+          gh release view "$tag" --json assets -q '.assets[] | [.name, .size, .url] | @tsv'
