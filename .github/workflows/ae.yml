@@ -50,6 +50,8 @@ jobs:
           P=""
           [ "$PROXY" = "1" ] && P="socks5://127.0.0.1:40000"
           python3 .ci/ae_probe.py "$ITEM" "$US" "$P"
+          echo '=== MTOP ==='
+          python3 .ci/ae_mtop.py "$US"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
