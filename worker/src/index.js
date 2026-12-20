@@ -158,10 +158,148 @@ function rangeOf(header, total) {
   return { start, end };
 }
 
+/* ── הורדה בענן (GitHub Actions) ─────────────────────────────────────────
+ * יוטיוב לא מספקת יותר קובץ אחד עם קול, ולכן ה-Worker לא יכול למסור כזה.
+ * במקום זה הוא מבקש מ-GitHub Actions להוריד את הזרמים, למזג אותם עם
+ * ffmpeg ולהעלות קובץ MP4 אחד עם קול. ה-Worker עוקב אחרי הריצה ומחזיר
+ * קישור לקובץ เมื่อ הוא מוכן.
+ */
+const REPO = 'shlomoraviv/youtube-downloader';
+const ORDER_WORKFLOW = 'order.yml';
+const ORDER_HEIGHTS = [144, 240, 360, 480, 720, 1080];
+
+function fromSite(request) {
+  const origin = request.headers.get('origin') ?? '';
+  const referer = request.headers.get('referer') ?? '';
+  return (
+    origin === 'https://shlomoraviv.github.io' ||
+    origin.startsWith('http://localhost:') ||
+    origin.startsWith('http://127.0.0.1:') ||
+    referer.startsWith('https://shlomoraviv.github.io/')
+  );
+}
+
+function github(env, path, init = {}) {
+  return fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      accept: 'application/vnd.github+json',
+      'user-agent': 'raviv-youtube-site',
+      authorization: `Bearer ${env.GITHUB_TOKEN ?? ''}`,
+      'x-github-api-version': '2022-11-28',
+      ...(init.headers ?? {}),
+    },
+  });
+}
+
+async function releaseFile(env, order) {
+  const res = await github(env, `/repos/${REPO}/releases/tags/dl-${encodeURIComponent(order)}`);
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  const asset = (data?.assets ?? []).find((item) => /\.(mp4|m4a)$/i.test(item.name));
+  if (!asset) return null;
+  return { url: asset.browser_download_url, name: asset.name, bytes: Number(asset.size) || 0 };
+}
+
+async function orderRuns(env, order) {
+  const res = await github(
+    env,
+    `/repos/${REPO}/actions/workflows/${ORDER_WORKFLOW}/runs?event=workflow_dispatch&per_page=50`,
+  );
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => null);
+  const title = `order-${order}`;
+  return (data?.workflow_runs ?? []).filter((run) => run.display_title === title);
+}
+
+async function orderState(env, order, start, id, height, kind) {
+  const file = await releaseFile(env, order);
+  if (file) return { ok: true, state: 'done', order, ...file };
+
+  const runs = await orderRuns(env, order);
+  const active = runs.find((run) =>
+    ['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(run.status),
+  );
+  if (active) {
+    return {
+      ok: true,
+      state: active.status === 'in_progress' ? 'working' : 'queued',
+      order,
+      runId: active.id,
+    };
+  }
+  if (!start) {
+    const latest = runs[0];
+    if (latest?.conclusion && latest.conclusion !== 'success') return { ok: true, state: 'failed', order };
+    if (latest?.conclusion === 'success') return { ok: true, state: 'working', order };
+    return { ok: true, state: 'queued', order };
+  }
+
+  if (!env.GITHUB_TOKEN) {
+    return { ok: false, error: 'השרת לא מוגדר להורדה בענן', detail: 'GITHUB_TOKEN' };
+  }
+
+  // Do not let one page flood the queue: five builds in flight is plenty.
+  const all = await github(
+    env,
+    `/repos/${REPO}/actions/workflows/${ORDER_WORKFLOW}/runs?event=workflow_dispatch&per_page=30`,
+  );
+  if (all.ok) {
+    const data = await all.json().catch(() => null);
+    const busy = (data?.workflow_runs ?? []).filter((run) =>
+      ['queued', 'in_progress', 'waiting', 'requested', 'pending'].includes(run.status),
+    ).length;
+    if (busy >= 5) return { ok: false, error: 'יש כרגע הרבה הורדות בתור', detail: 'נסו שוב בעוד דקה.' };
+  }
+
+  const dispatched = await github(env, `/repos/${REPO}/actions/workflows/${ORDER_WORKFLOW}/dispatches`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      ref: 'main',
+      inputs: { id, height: String(height), kind, order },
+    }),
+  });
+  if (!dispatched.ok) {
+    const text = await dispatched.text().catch(() => '');
+    return {
+      ok: false,
+      error: 'לא הצלחתי לפתוח הורדה בענן',
+      detail: `GitHub ${dispatched.status} ${text.slice(0, 120)}`,
+    };
+  }
+  return { ok: true, state: 'queued', order };
+}
+
+async function handleOrder(url, env, request) {
+  if (!fromSite(request)) return json({ ok: false, error: 'גישה נדחתה' }, 403);
+
+  if (url.pathname === '/api/order-status') {
+    const order = String(url.searchParams.get('order') ?? '');
+    if (!/^[A-Za-z0-9_-]{13,40}$/.test(order)) {
+      return json({ ok: false, error: 'מזהה הזמנה לא תקין' }, 400);
+    }
+    return json(await orderState(env, order, false));
+  }
+
+  const id = videoId(url.searchParams.get('v') ?? url.searchParams.get('id') ?? '');
+  if (!id) return json({ ok: false, error: 'לא זוהה קישור ליוטיוב' }, 400);
+  const kind = url.searchParams.get('kind') === 'audio' ? 'audio' : 'video';
+  const asked = Number(url.searchParams.get('height') ?? 480) || 480;
+  const height = kind === 'audio' ? 0 : (ORDER_HEIGHTS.filter((item) => item <= asked).at(-1) ?? 144);
+  const order = kind === 'audio' ? `${id}-audio` : `${id}-${height}`;
+  const state = await orderState(env, order, true, id, height, kind);
+  return json(state);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+
+    if (url.pathname === '/api/order' || url.pathname === '/api/order-status') {
+      return handleOrder(url, env, request);
+    }
 
     if (url.pathname === '/' || url.pathname === '/health') {
       return json({
@@ -232,9 +370,10 @@ export default {
     }
 
     if (url.pathname === '/api/info') {
-      // The browser that resolved the video stays alive, so the download can
-      // join it instead of waiting out the new-browser limit.
-      const session = String(handle.session ?? '');
+      // The download now runs in GitHub Actions with a merged picture and
+      // sound, so nothing needs to keep this browser alive afterwards. The
+      // site only reads the title, picture and the list of sizes.
+      const session = '';
       try {
         // The player often leaves the size out of the muxed file, so the three
         // files are measured — all in one trip into the browser.
@@ -287,8 +426,9 @@ export default {
           session,
         });
       } finally {
-        // nothing to close on success: the session is handed to the client
-        if (!session) await closePlayer(handle);
+        // The lookup is done; closing the browser at once keeps the free daily
+        // Browser Run minutes for the next lookup.
+        await closePlayer(handle);
       }
     }
 

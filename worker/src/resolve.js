@@ -344,41 +344,65 @@ const summarize = (answer) => ({
  * is exactly the case where a video used to lose its sound or its picture.
  */
 async function resolveIn(page, id, opts = {}) {
-  const answers = [await playerCall(page, id, 'android')];
-  let answer = answers[0];
-  if (answer.status !== 'OK') {
-    // the challenge the page solves takes a moment, one more try covers it
-    await pause(1500);
-    answers[0] = await playerCall(page, id, 'android');
-    answer = answers[0];
-  }
-  if (answer.status !== 'OK') return { status: answer.status, reason: answer.reason };
-
-  let chosen = pick(mergeFormats(answers));
-  // A download only needs the one file it asked for, so the other clients are
-  // only asked when that file is missing — every extra ask is a second spent
-  // waiting for a download that could already be running.
-  const wanted = ['plain', 'video', 'audio'].includes(opts.kind) ? opts.kind : '';
-  const missing = () => !chosen.files.plain || !chosen.files.video || !chosen.files.audio;
-  const satisfied = () => (wanted ? Boolean(chosen.files[wanted]) : !missing());
-  for (const client of opts.both ? ['ios', 'android_vr', 'web'] : ['ios', 'android_vr']) {
-    // Nothing missing means nothing to fix by asking again, whether the whole
-    // list or a single file was wanted.
-    if (satisfied()) break;
-    const extra = await playerCall(page, id, client).catch((err) => ({
+  const answers = [];
+  const tried = new Set();
+  const ask = async (client) => {
+    tried.add(client);
+    const got = await playerCall(page, id, client).catch((err) => ({
       status: `${client} failed`,
       reason: String(err.message ?? err),
       formats: [],
     }));
-    answers.push(extra);
+    answers.push(got);
+    return got;
+  };
+
+  // The ANDROID answer is usually enough, but it sometimes says the video is
+  // unavailable while another client plays it, so every client gets a turn
+  // until one of them says OK.
+  let answer = null;
+  for (const client of ['android', 'ios', 'android_vr', 'web']) {
+    const got = await ask(client);
+    if (got.status === 'OK') {
+      answer = got;
+      break;
+    }
+    if (!answer) answer = got;
+  }
+  if (!answer || answer.status !== 'OK') {
+    // the challenge the page solves takes a moment, one more try covers it
+    await pause(1500);
+    const again = await playerCall(page, id, 'android').catch(() => null);
+    if (again?.status === 'OK') {
+      answers.push(again);
+      answer = again;
+    }
+  }
+  if (!answer || answer.status !== 'OK') {
+    return { status: answer?.status ?? 'ERROR', reason: answer?.reason ?? '' };
+  }
+
+  let chosen = pick(mergeFormats(answers));
+  // Music and picture both have to be on the card. The old single "plain"
+  // file is no longer offered by YouTube, so its absence must not send us
+  // hunting through every client on every lookup.
+  const wanted = ['plain', 'video', 'audio'].includes(opts.kind) ? opts.kind : '';
+  const missing = () => !chosen.files.video || !chosen.files.audio;
+  const satisfied = () => (wanted ? Boolean(chosen.files[wanted]) : !missing());
+  for (const client of ['ios', 'android_vr', 'web']) {
+    // Nothing missing means nothing to fix by asking again, whether the whole
+    // list or a single file was wanted.
+    if (satisfied()) break;
+    if (tried.has(client)) continue;
+    const extra = await ask(client);
     if (extra.status === 'OK' && (extra.formats ?? []).some((format) => format.url)) {
       chosen = pick(mergeFormats(answers));
     }
   }
 
-  if (wanted ? !chosen.files[wanted] : !chosen.files.plain || !chosen.files.audio) {
-    // A second identical ask often comes back with the progressive file the
-    // first one forgot, and it costs a third of a second instead of a retry.
+  if (!satisfied()) {
+    // A second identical ask often comes back with a format the first one
+    // forgot, and it costs a third of a second instead of a retry.
     const again = await playerCall(page, id, 'android').catch(() => null);
     if (again?.status === 'OK') {
       answers.push(again);

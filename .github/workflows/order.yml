@@ -1,0 +1,87 @@
+name: order
+
+run-name: "order-${{ inputs.order }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: youtube video id
+        required: true
+      height:
+        description: max video height
+        required: false
+        default: "480"
+      kind:
+        description: video or audio
+        required: false
+        default: "video"
+      order:
+        description: order key
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          pip install -q -U yt-dlp bgutil-ytdlp-pot-provider
+          yt-dlp --version
+      - name: pot server
+        run: |
+          git clone --quiet --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider /tmp/bg
+          cd /tmp/bg/server
+          npm i --silent
+          npx tsc
+          nohup node /tmp/bg/server/build/main.js --port 4416 > /tmp/bg.log 2>&1 &
+          sleep 6
+          curl -s -m 10 http://127.0.0.1:4416/ping && echo " <- pot ready"
+      - name: warp
+        run: |
+          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg || true
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
+          sudo apt-get update -qq
+          sudo apt-get install -y cloudflare-warp
+          warp-cli --accept-tos registration new || true
+          warp-cli --accept-tos mode proxy || true
+          warp-cli --accept-tos proxy port 40000 || true
+          warp-cli --accept-tos connect || true
+          sleep 8
+          curl -s -m 20 -x socks5://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep -E "^(ip|warp)=" || true
+      - name: fetch
+        run: bash .ci/order.sh "${{ inputs.id }}" "${{ inputs.height }}" "${{ inputs.kind }}"
+      - name: verify
+        run: |
+          set -uo pipefail
+          if [ "${{ inputs.kind }}" = "audio" ]; then f=/tmp/order/out/audio.m4a; else f=/tmp/order/out/video.mp4; fi
+          ls -lh "$f"
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$f"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORDER: ${{ inputs.order }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          set -uo pipefail
+          tag="dl-$ORDER"
+          if [ "$KIND" = "audio" ]; then src=/tmp/order/out/audio.m4a; else src=/tmp/order/out/video.mp4; fi
+          [ -s "$src" ] || { echo "no output file"; exit 1; }
+          gh release delete "$tag" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "$tag" "$src" \
+            --title "הורדה מיוטיוב — $ORDER" \
+            --notes "הקובץ הוכן אוטומטית מהאתר: https://shlomoraviv.github.io/youtube-downloader/"
+          gh release view "$tag" --json assets -q '.assets[] | [.name, .size, .browser_download_url] | @tsv'
+          # keep only the newest order releases so old downloads do not pile up
+          gh release list --limit 100 --json tagName,createdAt -q '.[] | select(.tagName|startswith("dl-")) | [.tagName,.createdAt] | @tsv' \
+            | sort -k2 -r | tail -n +9 | while read -r old _; do
+              [ "$old" = "$tag" ] && continue
+              gh release delete "$old" --yes --cleanup-tag >/dev/null 2>&1 || true
+            done
