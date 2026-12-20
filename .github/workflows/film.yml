@@ -128,8 +128,8 @@ jobs:
         run: |
           ls -l /tmp/film/film.mp4 2>/dev/null || true
           if [ -f /tmp/film/film.mp4 ]; then
-            gh release delete film4 --yes --cleanup-tag 2>/dev/null || true
-            gh release create film4 /tmp/film/film.mp4 /tmp/film/subs.srt \
-              --title "אגדת ההיגרוף — קדימונים, ראיונות וניתוחי קרבות" \
-              --notes "מקבץ על הסרט Fist of Legend (אגדת ההיגרוף, 1994): קדימונים רשמיים, ראיונות ומאחורי הקלעים, וניתוחי קרבות — הכול עם הסבר בעברית. וידאו 640x360, קול AAC, מסלול כתוביות עברית מוטבע וגם קובץ SRT נפרד."
+            gh release delete film5 --yes --cleanup-tag 2>/dev/null || true
+            gh release create film5 /tmp/film/film.mp4 /tmp/film/subs.srt /tmp/film/subs.vtt /tmp/film/chapters.json \
+              --title "ברוס לי — אגדת הדרקון: קדימונים, ראיונות וקטעי ארכיון" \
+              --notes "מקבץ גדול על ברוס לי: קדימונים רשמיים של סרטיו, ראיונות נדירים (כולל הראיון המלא של פייר ברטון מ-1971), ניתוחי קרבות וקטעי ארכיון והדגמות — הכול עם כתוביות בעברית. וידאו 640x360, קול AAC, מסלול כתוביות עברית מוטבע, וגם SRT/VTT נפרדים ופרקי זמן. לצפייה ישירה בלי הורדה: https://shlomoraviv.github.io/youtube-downloader/bruce.html"
           fi

@@ -73,7 +73,22 @@ for (const seg of done) {
   });
   offset += seg.duration;
 }
-writeFileSync(join(WORK, 'subs.srt'), srt.join('\n'), 'utf8');
+const srtText = srt.join('\n');
+writeFileSync(join(WORK, 'subs.srt'), srtText, 'utf8');
+writeFileSync(
+  join(WORK, 'subs.vtt'),
+  'WEBVTT\n\n' + srtText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2'),
+  'utf8',
+);
+{
+  let pos = 0;
+  const chapters = done.map((seg) => {
+    const ch = { id: seg.id, title: seg.title, start: Number(pos.toFixed(3)), duration: Number(seg.duration.toFixed(3)) };
+    pos += seg.duration;
+    return ch;
+  });
+  writeFileSync(join(WORK, 'chapters.json'), JSON.stringify(chapters, null, 2), 'utf8');
+}
 console.log(`cues: ${n}`);
 
 writeFileSync(
@@ -91,7 +106,7 @@ run('ffmpeg', [
   '-c:v', 'copy', '-c:a', 'copy', '-c:s', 'mov_text',
   '-metadata:s:s:0', 'language=heb',
   '-metadata:s:s:0', 'title=עברית',
-  '-metadata', 'title=אגדת ההיגרוף - קדימונים, ראיונות וניתוחי קרבות',
+  '-metadata', 'title=ברוס לי - אגדת הדרקון: קדימונים, ראיונות וקטעי ארכיון',
   '-movflags', '+faststart',
   join(WORK, 'film.mp4'),
 ]);
